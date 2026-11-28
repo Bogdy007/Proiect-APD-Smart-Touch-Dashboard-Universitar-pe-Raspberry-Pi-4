@@ -1,4 +1,4 @@
-import { ageLabel } from "../utils/ageLabel";
+import { ageLabel } from "../../utils/ageLabel";
 import "./WidgetShell.css";
 
 export default function WidgetShell({

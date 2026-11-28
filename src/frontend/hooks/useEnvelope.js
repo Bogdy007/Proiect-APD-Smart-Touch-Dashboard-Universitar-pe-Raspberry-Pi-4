@@ -51,8 +51,8 @@ export default function useEnvelope(
  if (envelope == null) {
   status = failed ? "no-data" : "loading";
  } else {
-  const empty = isEmpty(envelope.data);
-  const stale = envelope.meta?.is_stale === true;
+  const empty = isEmpty(envelope.data, envelope.meta);
+  const stale = envelope.meta?.is_stale === true || failed;
   if (empty) status = stale ? "no-data" : "empty";
   else status = stale ? "stale" : "live";
  }
