@@ -39,9 +39,9 @@ function normalize(d) {
    condition: h.condition,
   })),
   daily: (d.daily ?? []).slice(0, 5).map((x) => ({
-   date: x.date,
-   min: x.temp_min_c,
-   max: x.temp_max_c,
+   date: x.time,
+   min: x.temperature_min_c,
+   max: x.temperature_max_c,
    condition: x.condition,
    precip: x.precipitation_pct,
   })),
@@ -75,7 +75,7 @@ export default function WeatherWidget() {
        <span className="weather__desc">{w.current.description}</span>
       </div>
       <div className="weather__details">
-       <span>Resimțită {deg(w.current.feels)}</span>
+       <span>Se simte ca {deg(w.current.feels)}</span>
        <span>Umiditate {w.current.humidity}%</span>
        <span>Vânt {Math.round(w.current.wind)} km/h</span>
       </div>

@@ -83,3 +83,38 @@ body {
  display: flex;
  gap: var(--gap);
 }
+
+::-webkit-scrollbar {
+ width: 8px;
+ height: 8px;
+}
+
+::-webkit-scrollbar-track {
+ background: transparent;
+}
+
+::-webkit-scrollbar-track:vertical {
+ margin: 4px 0 var(--radius);
+}
+
+::-webkit-scrollbar-thumb {
+ background-color: color-mix(in srgb, var(--accent) 50%, transparent);
+ border: 2px solid transparent;
+ background-clip: padding-box;
+ border-radius: var(--radius);
+}
+
+::-webkit-scrollbar-thumb:active {
+ background-color: var(--accent);
+}
+
+::-webkit-scrollbar-corner {
+ background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+ * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+ }
+}
