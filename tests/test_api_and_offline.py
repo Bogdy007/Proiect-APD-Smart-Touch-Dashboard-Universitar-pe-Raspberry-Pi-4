@@ -60,6 +60,7 @@ from src.backend.schemas import (
     SessionInfo,
     SystemMetrics,
     TelemetrySnapshot,
+    WeatherCondition,
     WeatherData,
 )
 
@@ -844,7 +845,13 @@ def test_t15_first_boot_offline_returns_empty_stale_data(chain, fault):
         assert env.meta.is_stale is True, "fără date, widget-ul arată „Date indisponibile — se reîncearcă”"
     assert email.data.items == [] and email.data.unread_count == 0
     assert news.data.items == []
+    # Spec. 4.1: la vreme, „Fără date” = is_stale + hourly și daily goale; `current` e doar o valoare de rezervă.
     assert weather.data.hourly == [] and weather.data.daily == [], "nu se inventează prognoză fără date"
+    current = weather.data.current
+    assert current.condition == WeatherCondition.UNKNOWN
+    assert current.description == "Date indisponibile"
+    assert (current.temperature_c, current.feels_like_c, current.humidity_pct, current.wind_kmh) == (0, 0, 0, 0)
+    assert weather.data.location_name == "Brașov", "widget-ul afișează numele locației și fără date"
 
     assert chain.client.get("/api/health").status_code == 200
     r = chain.client.get("/api/email/qa-1", headers=_auth(chain.client))
