@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import email
-import html
 import re
 from datetime import datetime, timezone
 from email.header import decode_header, make_header
 from email.message import Message
 from email.utils import parseaddr, parsedate_to_datetime
 
+from src.adapters.news_rss_adapter import clean_html
 from src.backend.schemas import EmailDetail, EmailSummary
 
 # Cuvinte-cheie pentru detectarea automată a emailurilor prioritare (domeniu universitar)
@@ -28,8 +28,6 @@ PRIORITY_KEYWORDS = (
     "avertisment",
 )
 
-_SCRIPT_STYLE_RE = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
@@ -44,14 +42,9 @@ def decode_mime_header(raw_value: str | None) -> str:
         return raw_value.strip()
 
 
-def sanitize_html_to_text(raw_html: str) -> str:
-    """Elimină complet tag-urile HTML/scripturile și normalizează spațiile (protecție XSS)."""
-    if not raw_html:
-        return ""
-    cleaned = _SCRIPT_STYLE_RE.sub(" ", raw_html)
-    cleaned = _HTML_TAG_RE.sub(" ", cleaned)
-    cleaned = html.unescape(cleaned)
-    return _WHITESPACE_RE.sub(" ", cleaned).strip()
+def sanitize_html_to_text(raw_html: str | None) -> str:
+    """Sanitizează textul/HTML-ul refolosind `clean_html` din news_rss_adapter."""
+    return clean_html(raw_html)
 
 
 def truncate_preview(text: str, max_length: int = 500) -> str:
@@ -120,10 +113,9 @@ def extract_body_text(msg: Message) -> str:
             plain_parts.append(text)
 
     if plain_parts:
-        raw_text = "\n".join(plain_parts)
-        return sanitize_html_to_text(raw_text)
+        return clean_html("\n".join(plain_parts))
     if html_parts:
-        return sanitize_html_to_text("\n".join(html_parts))
+        return clean_html("\n".join(html_parts))
     return ""
 
 
@@ -150,9 +142,12 @@ def parse_raw_email(
     raw_from = decode_mime_header(msg.get("From"))
     display_name, address = parseaddr(raw_from)
     sender_address = address.strip() or "necunoscut@necunoscut"
-    sender_name = display_name.strip() or sender_address.split("@")[0]
+    raw_name = display_name.strip() or sender_address.split("@")[0]
+    sender_name = clean_html(raw_name) or sender_address.split("@")[0]
 
-    subject = decode_mime_header(msg.get("Subject")) or "(Fără subiect)"
+    raw_subject = decode_mime_header(msg.get("Subject"))
+    subject = clean_html(raw_subject) or "(Fără subiect)"
+
     received_at = parse_email_date(msg.get("Date"))
     importance = decode_mime_header(msg.get("Importance") or msg.get("X-Priority"))
     is_priority = _detect_priority(subject, sender_address, importance)
