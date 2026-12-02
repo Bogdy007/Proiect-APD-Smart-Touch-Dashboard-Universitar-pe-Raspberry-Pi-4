@@ -85,15 +85,42 @@ class Services:
     mail_mode: str = "mock"
 
 
+def _env_value(name: str, default: str) -> str:
+    """Valoarea unei variabile de mediu, fără un eventual comentariu „# ...” rămas pe rând.
+
+    systemd (EnvironmentFile) nu elimină comentariile de pe același rând, deci
+    `MAIL_MODE=mock  # mock | real` ar ajunge ca valoare întreagă.
+    """
+    return os.environ.get(name, default).split("#", 1)[0].strip()
+
+
+def env_choice(name: str, allowed: tuple[str, ...], default: str) -> str:
+    value = _env_value(name, default).lower()
+    if value not in allowed:
+        log.warning("%s=%r invalid (permis: %s); se folosește %r.", name, value, ", ".join(allowed), default)
+        return default
+    return value
+
+
+def env_int(name: str, default: int, low: int, high: int) -> int:
+    raw = _env_value(name, str(default))
+    try:
+        value = int(raw)
+    except ValueError:
+        log.warning("%s=%r nu e un număr; se folosește %d.", name, raw, default)
+        return default
+    return max(low, min(high, value))
+
+
 def default_services() -> Services:
     """Serviciile mock. Se înlocuiesc pe măsură ce modulele reale sunt livrate."""
     config = MockConfigStore()
     return Services(
         cache=MockCacheService(config),
         config=config,
-        auth=MockAuthService(session_minutes=int(os.environ.get("SESSION_TIMEOUT_MIN", "5"))),
+        auth=MockAuthService(session_minutes=env_int("SESSION_TIMEOUT_MIN", 5, 1, 60)),
         metrics=MockMetricsProvider(),
-        mail_mode=os.environ.get("MAIL_MODE", "mock"),
+        mail_mode=env_choice("MAIL_MODE", ("mock", "real"), "mock"),
     )
 
 
