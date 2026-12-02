@@ -223,7 +223,7 @@ Pe `main` (`a3a13fb`): 61 de teste trec, 30 se sar pentru că modulul CACHE nu e
 | Când | Ce |
 |---|---|
 | Sprint 2 (până pe 18 dec.) | testele de contract și de lanț pe `main`; reluarea lor după fiecare modul integrat (CACHE, MAIL-1, MAIL-2, SEC, `rpi_metrics.py`); auditul tactil pe placa #2; issue-urile pentru D-01…D-04 |
-| Vacanță (19 dec. – 4 ian.) | scheletul `docs/performance_and_qa_report.md` |
+| Vacanță (19 dec. – 4 ian.) | rezultatele din Sprint 2 trecute în [`performance_and_qa_report.md`](performance_and_qa_report.md) (scheletul există deja) |
 | Sprint 3 (5–19 ian.) | T-01, T-13, T-21–T-24 pe placă; tabelele și graficele din raport; testele de deconectare în repetiția generală |
 
 ## Istoric
