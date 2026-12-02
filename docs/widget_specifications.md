@@ -1,6 +1,6 @@
 # Specificația widget-urilor și scenariile de test
 
-> Responsabil: Project Manager (Panainte Bogdan-Dumitru) · Versiune 1.0 · 10 noiembrie 2026
+> Responsabil: Project Manager (Panainte Bogdan-Dumitru) · Versiune 1.1 · 2 decembrie 2026
 > Bazată pe contractul v1.0.0 din [`src/backend/schemas.py`](../src/backend/schemas.py) și pe [`docs/architecture.md`](architecture.md).
 > Orice modificare se face prin PR. Schimbările care ating API-ul sau schemele cer și review de la TL.
 
@@ -31,7 +31,7 @@ Fiecare widget de date (Email, Vreme, Știri) tratează toate stările de mai jo
 | Live | `meta.source = live` sau `mock`, `is_stale = false` | datele + eticheta de vechime discretă |
 | Din cache (offline) | `meta.is_stale = true` | datele vechi + insignă **„Offline · acum X min”** pe widget |
 | Gol | `items = []` și `is_stale = false` | mesaj neutru (ex. „Niciun email nou”) |
-| Fără date | `items = []` și `is_stale = true` (prima pornire fără internet) | „Date indisponibile — se reîncearcă automat” |
+| Fără date | `is_stale = true` și nicio dată reală: `items = []` la Email și Știri; la Vreme, `hourly = []` și `daily = []` (vezi 4.1) | „Date indisponibile — se reîncearcă automat” |
 | Eroare de rețea locală | backend-ul nu răspunde deloc | păstrează ultimele date afișate + bara de stare trece pe offline |
 
 Un widget **nu afișează niciodată** o eroare tehnică brută (stack trace, `500`, JSON). Textul `meta.error` nu se arată utilizatorului; îl vede doar panoul Sistem.
@@ -121,6 +121,17 @@ Calculată din `meta.age_seconds`:
 **Pictograme:** câte una pentru fiecare valoare din `WeatherCondition` (`clear`, `partly_cloudy`, `cloudy`, `fog`, `drizzle`, `rain`, `snow`, `thunderstorm`, `unknown`). `unknown` folosește o pictogramă neutră, nu un spațiu gol.
 
 **Interacțiuni:** derulare orizontală pe prognoza orară; refresh manual (`POST /api/refresh/weather`).
+
+### 4.1 Vremea fără date (prima pornire fără internet)
+
+`WeatherData.current` e obligatoriu în contract, așa că la cache gol backend-ul nu poate întoarce un obiect gol. Întoarce o valoare de rezervă: `current.condition = unknown`, `current.description = "Date indisponibile"`, valori numerice 0, `hourly = []` și `daily = []`, cu `meta.is_stale = true`.
+
+FE-1 recunoaște această stare după **`meta.is_stale = true` și `hourly`, `daily` ambele goale**. În starea asta widget-ul:
+- **nu afișează** temperatura, resimțita, umiditatea, vântul sau pictograma (altfel apare „0°”, care pare o valoare reală);
+- afișează numele locației și mesajul „Date indisponibile — se reîncearcă automat”;
+- trece automat în starea normală la primul `data_updated` cu date reale.
+
+O prognoză goală cu `is_stale = false` nu e stare „Fără date”, ci o eroare de sursă: se tratează ca „Eroare de rețea locală” (secțiunea 1.2).
 
 **Acceptare (C2):** datele vin din API-ul extern real și se actualizează singure la intervalul configurat.
 
@@ -222,7 +233,7 @@ Fiecare scenariu are un ID folosit în issue-uri, PR-uri și în `docs/performan
 | T-12 | Interval de refresh | Setează Email la 30 s | Lista se actualizează la ~30 s (verificat în telemetrie) | — | Manual |
 | T-13 | Mod offline | Deconectează Wi-Fi/Ethernet în timpul rulării | Fără erori pe ecran; bara de stare trece pe Offline; widget-urile arată „Offline · acum X min”; UI-ul rămâne interactiv | C3 | Manual |
 | T-14 | Revenire online | Reconectează rețeaua | Datele se resincronizează singure; indicatorul revine pe Online | C3 | Manual |
-| T-15 | Prima pornire fără internet | Golește cache-ul, pornește fără rețea | „Date indisponibile — se reîncearcă automat”, fără crash | C3 | Auto |
+| T-15 | Prima pornire fără internet | Golește cache-ul, pornește fără rețea | „Date indisponibile — se reîncearcă automat”, fără crash; la Vreme nu apare „0°” (4.1) | C3 | Auto |
 | T-16 | Sursă externă căzută | Forțează adaptorul pe timeout, 500 și 429 | Se servesc datele din cache cu `is_stale = true`; backoff respectat | C3 | Auto |
 | T-17 | PIN greșit și blocare | Introdu de 5 ori un PIN greșit | Mesajele de încercări rămase, apoi blocare cu numărătoare inversă | C4 | Auto + Manual |
 | T-18 | Blocare automată | Nu atinge ecranul `auto_lock_minutes` | Sesiunea se blochează; previzualizarea deschisă se închide | C4 | Manual |
@@ -247,3 +258,4 @@ Fiecare scenariu are un ID folosit în issue-uri, PR-uri și în `docs/performan
 | Data | Versiune | Modificare |
 |---|---|---|
 | 10 nov. 2026 | 1.0 | Versiunea inițială, aliniată pe contractul v1.0.0 |
+| 2 dec. 2026 | 1.1 | Starea „Fără date” la Vreme (secțiunea 4.1), la cererea QA — defectul D-04 (#47) |
