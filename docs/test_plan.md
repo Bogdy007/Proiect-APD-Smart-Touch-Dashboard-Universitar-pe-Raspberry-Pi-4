@@ -1,6 +1,6 @@
 # Planul de testare — Smart Touch Dashboard
 
-> Responsabil: QA (Neculcea Sabin) · Versiune 1.0 · 2 decembrie 2026
+> Responsabil: QA (Neculcea Sabin) · Versiune 1.1 · 2 decembrie 2026
 > Pornește de la scenariile T-01…T-24 din [`widget_specifications.md`](widget_specifications.md) (secțiunea 9), de la criteriile C1–C4 și de la secțiunea 14 din cerință.
 > Testele automate sunt în [`tests/test_api_and_offline.py`](../tests/test_api_and_offline.py). Rezultatele măsurătorilor intră în `docs/performance_and_qa_report.md` (Sprint 3).
 
@@ -44,7 +44,6 @@ Testele nu folosesc internetul. Testele de lanț se sar singure (cu motivul afi�
 
 | Teste | Așteaptă |
 |---|---|
-| toate cele marcate `chain` / `offline` | `src/cache/cache_manager.py` (CACHE, PR #34) |
 | `test_t14_scheduler_honours_retry_after_and_resyncs` | `src/cache/scheduler.py` (CACHE) |
 | `test_chain_t20_email_html_reaches_api_as_plain_text` | `src/adapters/mail_parser.py` (MAIL-1, PR #41) |
 
@@ -86,13 +85,13 @@ Starea la 2 decembrie 2026. „Auto” înseamnă că rezultatul e verificat de 
 | T-11 | Configurare widget-uri | — | auto (API + repornire) + manual | `test_t11_widget_config_change_is_applied`, `test_t11_widget_config_persists_after_restart` | Auto ✔; layout-ul pe ecran manual |
 | T-12 | Interval de refresh | — | auto (limite) + manual (telemetrie) | `test_t12_refresh_interval_limits` | Auto ✔ limite; ritmul real pe placă |
 | T-13 | Mod offline | C3 | manual (§6.3) | sursele căzute sunt acoperite de T-16 | Sprint 3, pe placă |
-| T-14 | Revenire online | C3 | auto + manual | `test_t14_recovery_after_outage`, `test_t14_scheduler_honours_retry_after_and_resyncs` | Auto ✔ |
-| T-15 | Prima pornire fără internet | C3 | auto | `test_t15_first_boot_offline_returns_empty_stale_data`, `test_t15_first_boot_with_hanging_source_answers_immediately` | ✘ pe PR #34 (D-01) |
-| T-16 | Sursă externă căzută | C3 | auto | `test_t16_failing_source_serves_cache_with_age` (3 surse × timeout/500/429), `test_t16_age_keeps_growing_while_source_is_down`, `test_t16_down_source_is_not_called_on_every_read`, `test_t16_failures_are_visible_in_telemetry` | ✘ backoff pe PR #34 (D-02); restul ✔ |
+| T-14 | Revenire online | C3 | auto + manual | `test_t14_recovery_after_outage`, `test_t14_scheduler_honours_retry_after_and_resyncs` | Auto ✔; testul de scheduler așteaptă `scheduler.py` |
+| T-15 | Prima pornire fără internet | C3 | auto | `test_t15_first_boot_offline_returns_empty_stale_data`, `test_t15_first_boot_with_hanging_source_answers_immediately` | Auto ✔; widget-ul Vreme nu respectă încă spec. 4.1 (D-05) |
+| T-16 | Sursă externă căzută | C3 | auto | `test_t16_failing_source_serves_cache_with_age` (3 surse × timeout/500/429), `test_t16_age_keeps_growing_while_source_is_down`, `test_t16_down_source_is_not_called_on_every_read`, `test_t16_failures_are_visible_in_telemetry` | Auto ✔ |
 | T-17 | PIN greșit și blocare | C4 | auto + manual | `test_t17_wrong_pin_counts_attempts_then_locks_out`, `test_t17_malformed_pin_is_rejected` | Auto ✔ (pe MockAuthService; se reia pe `auth_manager.py`) |
 | T-18 | Blocare automată | C4 | auto (blocare manuală) + manual (inactivitate) | `test_t18_manual_lock_broadcasts_auth_locked`, `test_lock_returns_204_and_closes_session` | Auto ✔; inactivitatea manual |
 | T-19 | Fără secrete în Git | C4 | auto | `test_t19_env_file_is_not_committed_and_example_has_no_secrets`, `test_t19_no_secrets_in_tracked_files` | Auto ✔ (verificarea din CI rămâne la DEVOPS/SEC) |
-| T-20 | Conținut periculos | C4 | auto | `test_chain_t20_rss_html_reaches_api_as_plain_text`, `test_chain_t20_email_html_reaches_api_as_plain_text` | Auto ✔ pe ramurile CACHE + MAIL-1 |
+| T-20 | Conținut periculos | C4 | auto | `test_chain_t20_rss_html_reaches_api_as_plain_text`, `test_chain_t20_email_html_reaches_api_as_plain_text` | RSS ✔; email după PR #41 |
 | T-21 | Panou Sistem | C4 | manual (§6.5) | contractul `/api/system/*` în `test_route_returns_contract_schema` | Sprint 3, după `rpi_metrics.py` |
 | T-22 | Latență sursă vs. cache | C4 | script (§8.1) | — | Sprint 3 |
 | T-23 | Răspuns la atingere | — | manual (§8.3) | — | Sprint 3 |
@@ -219,6 +218,18 @@ Pe `main` (`a3a13fb`): 61 de teste trec, 30 se sar pentru că modulul CACHE nu e
 | A-01 ([#48](https://github.com/Bogdy007/Proiect-APD-Smart-Touch-Dashboard-Universitar-pe-Raspberry-Pi-4/issues/48)) | Insigna „Mock” din bara de stare are contrast 3,16 : 1 (`#cf0000` pe `#320404`), sub pragul de 4,5 : 1. Găsit la auditul preliminar pe laptop, detalii în [`performance_and_qa_report.md`, §7.1](performance_and_qa_report.md#71-audit-preliminar-pe-laptop-2-dec-2026). | spec. 1.1 | FE-1 | minor |
 | D-04 ([#47](https://github.com/Bogdy007/Proiect-APD-Smart-Touch-Dashboard-Universitar-pe-Raspberry-Pi-4/issues/47)) | La prima pornire fără internet, `/api/weather` întoarce o vreme de rezervă cu 0 °C și `condition = unknown`, iar spec. 1.2 definește starea „Fără date” doar prin `items = []`. Dacă FE-1 nu verifică `is_stale` împreună cu prognoza goală, pe ecran apare „0°” în loc de „Date indisponibile”. Propunere: PM precizează în spec. cum se recunoaște starea „Fără date” la vreme. | T-15 | PM + FE-1 | minor |
 
+### 11.1 Reluarea după integrarea cache-ului (2 decembrie 2026)
+
+Pe `main` (`62439ed`, cu PR #34, #42 și #49): **243 de teste trec, 2 se sar** (scheduler-ul și parserul de email nu sunt încă în `main`). Starea defectelor:
+
+| ID | Stare | Cum s-a verificat |
+|---|---|---|
+| D-01, D-02 | rezolvate în [#34](https://github.com/Bogdy007/Proiect-APD-Smart-Touch-Dashboard-Universitar-pe-Raspberry-Pi-4/pull/34) | `test_t15_first_boot_with_hanging_source_answers_immediately` și `test_t16_down_source_is_not_called_on_every_read` trec |
+| D-03 | rezolvat parțial în [#49](https://github.com/Bogdy007/Proiect-APD-Smart-Touch-Dashboard-Universitar-pe-Raspberry-Pi-4/pull/49) | cu `MAIL_MODE=mock  # mock \| real`, `/api/health` răspunde 200. Rămâne `WEATHER_LAT` / `WEATHER_LON`: o valoare invalidă oprește în continuare `SQLiteConfigStore` cu `ValueError` (CACHE) |
+| D-04 | regula e scrisă în spec. 4.1 ([#50](https://github.com/Bogdy007/Proiect-APD-Smart-Touch-Dashboard-Universitar-pe-Raspberry-Pi-4/pull/50)) | `test_t15_first_boot_offline_returns_empty_stale_data` verifică valoarea de rezervă; pe ecran nu apare „0°” |
+| A-01 | rezolvat în [#42](https://github.com/Bogdy007/Proiect-APD-Smart-Touch-Dashboard-Universitar-pe-Raspberry-Pi-4/pull/42) | insigna „Mock” are 5,14 : 1 (axe-core) |
+| D-05 (nou, minor, FE-1) | deschis | `WeatherWidget` recunoaște starea „Fără date” după `condition = unknown`, nu după `hourly` și `daily` goale. Urmări: (1) la cache gol nu apare numele locației, cerut de spec. 4.1; (2) date reale din cache, dar cu un cod meteo necunoscut, sunt ascunse când sursa e căzută |
+
 ## 12. Calendar QA
 
 | Când | Ce |
@@ -232,3 +243,4 @@ Pe `main` (`a3a13fb`): 61 de teste trec, 30 se sar pentru că modulul CACHE nu e
 | Data | Versiune | Modificare |
 |---|---|---|
 | 2 dec. 2026 | 1.0 | Prima versiune: strategie, trasabilitate T-01…T-24, proceduri pe placă, primele defecte |
+| 2 dec. 2026 | 1.1 | Starea „Fără date” la Vreme (spec. 4.1), rezultatele după integrarea cache-ului, D-05 |

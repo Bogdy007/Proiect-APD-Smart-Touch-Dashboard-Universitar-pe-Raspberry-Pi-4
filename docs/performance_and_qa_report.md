@@ -24,6 +24,7 @@ Rulare: `pytest -ra` (fără internet). Se actualizează după fiecare modul int
 |---|---|---|---|---|---|
 | 2 dec. 2026 | `main` (`a3a13fb`) | 196 | 0 | 30 | testele de lanț așteaptă modulul CACHE |
 | 2 dec. 2026 | `main` + PR #34 + scheduler + PR #41 (doar `test_api_and_offline.py`) | 87 | 4 | 0 | eșecurile sunt D-01 și D-02 |
+| 2 dec. 2026 | `main` (`62439ed`, cu #34, #42, #49) | 243 | 0 | 2 | D-01 și D-02 rezolvate; se sar testele pentru scheduler și parserul de email |
 
 ## 3. Latența surselor vs. cache (T-22, cerința 14.1)
 
@@ -48,12 +49,12 @@ Rata de hit a cache-ului pe durata testului: email —, vreme —, știri —.
 
 | Defect | Email | Vreme | Știri | Test |
 |---|---|---|---|---|
-| timeout | | | | `test_t16_failing_source_serves_cache_with_age` |
-| HTTP 500 | | | | idem |
-| HTTP 429 (+ `Retry-After`) | | | | idem + `test_t14_scheduler_honours_retry_after_and_resyncs` |
-| cache gol, fără internet | | | | `test_t15_*` |
+| timeout | ✔ | ✔ | ✔ | `test_t16_failing_source_serves_cache_with_age` |
+| HTTP 500 | ✔ | ✔ | ✔ | idem |
+| HTTP 429 (+ `Retry-After`) | ✔ | ✔ | ✔ | idem; `test_t14_scheduler_honours_retry_after_and_resyncs` așteaptă `scheduler.py` |
+| cache gol, fără internet | ✔ | ✔ | ✔ | `test_t15_*` |
 
-Se completează cu ✔ / ✘ după integrarea modulului CACHE în `main`.
+Rulat pe `main` (`62439ed`). ✔ = API-ul răspunde 200, cu ultimele date valide (sau goale, la cache gol) și `is_stale = true`.
 
 ### 4.2 Deconectare reală pe placa #2
 
@@ -127,8 +128,8 @@ Ce s-a verificat: `main` (`a3a13fb`) + PR #42 (`WeatherWidget`), interfața comp
 
 | # | Ecran / componentă | Problemă | Măsurat | Prag | Responsabil | Issue |
 |---|---|---|---|---|---|---|
-| A-01 | Bara de stare, insigna „Mock” | text roșu `#cf0000` pe `#320404` | 3,16 : 1 | 4,5 : 1 (spec. 1.1) | FE-1 | #48 |
-| A-02 | Widget Vreme, prognoza pe zile | lista pe zile e sub marginea widget-ului și apare doar după derulare verticală în widget, fără niciun indiciu că există | — | spec. 4 | FE-1 | observație în review-ul #42 |
+| A-01 | Bara de stare, insigna „Mock” | text roșu `#cf0000` pe `#320404` | 3,16 : 1 | 4,5 : 1 (spec. 1.1) | FE-1 | #48 — rezolvat în #42, remăsurat 5,14 : 1 |
+| A-02 | Widget Vreme, prognoza pe zile | lista pe zile apare doar după derulare verticală în widget; bara de derulare nu se vede în capturile automate, deci pe placă se verifică dacă utilizatorul își dă seama că lista continuă | — | spec. 4 | FE-1 | de verificat pe placă |
 | A-03 | Tema | există o singură temă (întunecată); `DashboardConfig.theme` acceptă `light` / `dark` / `auto`, iar spec. 1.1 cere contrastul în ambele teme | — | spec. 1.1, 7 | FE-1 + FE-2 | observație |
 
 ### 7.2 Audit pe placa #2
@@ -143,11 +144,12 @@ Lista completă, cu pașii de reproducere, e în [`test_plan.md`, secțiunea 11]
 
 | ID | Pe scurt | Responsabil | Severitate | Stare |
 |---|---|---|---|---|
-| D-01 | cache gol + sursă blocată: cererea API așteaptă timeout-ul | CACHE | critic | deschis (#44) |
-| D-02 | sursa căzută e reapelată la fiecare citire, fără backoff | CACHE | major | deschis (#45) |
-| D-03 | comentarii în linie în `.env.example` → `/api/health` 500 / pornire eșuată | DEVOPS + TL | major | deschis (#46) |
-| D-04 | vreme de rezervă cu 0 °C la prima pornire offline | PM + FE-1 | minor | deschis (#47) |
-| A-01 | contrast 3,16 : 1 la insigna „Mock” din bara de stare | FE-1 | minor | deschis (#48) |
+| D-01 | cache gol + sursă blocată: cererea API așteaptă timeout-ul | CACHE | critic | rezolvat (#44) |
+| D-02 | sursa căzută e reapelată la fiecare citire, fără backoff | CACHE | major | rezolvat (#45) |
+| D-03 | comentarii în linie în `.env.example` → `/api/health` 500 / pornire eșuată | DEVOPS + TL | major | parțial: rămâne `WEATHER_LAT` / `WEATHER_LON` invalid (#46) |
+| D-04 | vreme de rezervă cu 0 °C la prima pornire offline | PM + FE-1 | minor | regula scrisă în spec. 4.1 (#47, PR #50) |
+| D-05 | `WeatherWidget` nu recunoaște „Fără date” după regula din spec. 4.1 și nu arată locația | FE-1 | minor | deschis |
+| A-01 | contrast 3,16 : 1 la insigna „Mock” din bara de stare | FE-1 | minor | rezolvat (#48) |
 
 ## 9. Concluzii pentru criteriile C1–C4
 
