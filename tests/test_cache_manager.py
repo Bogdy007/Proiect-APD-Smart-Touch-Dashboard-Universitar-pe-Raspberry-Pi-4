@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -34,12 +35,15 @@ def _now() -> datetime:
 class FakeMailProvider:
     mode = "mock"
 
-    def __init__(self, fail: bool = False) -> None:
+    def __init__(self, fail: bool = False, delay_s: float = 0.0) -> None:
         self.fail = fail
+        self.delay_s = delay_s
         self.calls = 0
 
     async def fetch_inbox(self, limit: int = 50) -> list[EmailDetail]:
         self.calls += 1
+        if self.delay_s > 0:
+            await asyncio.sleep(self.delay_s)
         if self.fail:
             raise SourceError("email", "timeout simulat")
         now = _now()
@@ -68,13 +72,21 @@ class FakeMailProvider:
 
 
 class FakeWeatherProvider:
-    def __init__(self, fail: bool = False, retry_after_s: float | None = None) -> None:
+    def __init__(
+        self,
+        fail: bool = False,
+        retry_after_s: float | None = None,
+        delay_s: float = 0.0,
+    ) -> None:
         self.fail = fail
         self.retry_after_s = retry_after_s
+        self.delay_s = delay_s
         self.calls = 0
 
     async def fetch(self, latitude: float, longitude: float, location_name: str) -> WeatherData:
         self.calls += 1
+        if self.delay_s > 0:
+            await asyncio.sleep(self.delay_s)
         if self.fail:
             raise SourceError("weather", "HTTP 429 rate limit", retry_after_s=self.retry_after_s)
         return WeatherData(
@@ -93,12 +105,15 @@ class FakeWeatherProvider:
 
 
 class FakeNewsProvider:
-    def __init__(self, fail: bool = False) -> None:
+    def __init__(self, fail: bool = False, delay_s: float = 0.0) -> None:
         self.fail = fail
+        self.delay_s = delay_s
         self.calls = 0
 
     async def fetch(self, sources: list[NewsSource]) -> list[NewsItem]:
         self.calls += 1
+        if self.delay_s > 0:
+            await asyncio.sleep(self.delay_s)
         if self.fail:
             raise SourceError("news", "HTTP 500 server error")
         now = _now()
@@ -178,7 +193,13 @@ def test_ttl_expiration_and_offline_fallback(tmp_path):
             min_manual_refresh_interval_s=0.0,
         )
 
-        # 1. Prima cerere (cache miss -> fetch live)
+        # 1. Prima cerere pe cache gol -> răspunde imediat (stale) și pornește refresh-ul în fundal
+        env_miss = await cache.get_weather()
+        assert env_miss.meta.is_stale is True
+        assert env_miss.meta.source is DataSource.CACHE
+        await asyncio.sleep(0.08)
+
+        # După finalizarea revalidării din fundal, citirea returnează datele proaspete din cache
         env1 = await cache.get_weather()
         assert env1.meta.is_stale is False
         assert env1.meta.source is DataSource.LIVE
@@ -202,14 +223,14 @@ def test_ttl_expiration_and_offline_fallback(tmp_path):
         assert env3.data.current.temperature_c == 9.5
 
         # Așteptăm revalidarea din fundal și verificăm că eroarea și consecutive_failures sunt înregistrate
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.08)
         res_fail = await cache.refresh_with_status("weather", force=True)
         assert res_fail.success is False
         assert res_fail.retry_after_s == 30.0
 
         tel = {t.source: t for t in await cache.get_telemetry()}
         assert tel["weather"].consecutive_failures >= 1
-        assert tel["weather"].cache_hits >= 2
+        assert tel["weather"].cache_hits >= 3
         assert tel["weather"].cache_misses == 1
 
         # 4. Sursa revine online -> refresh reușește, is_stale redevine False
@@ -261,6 +282,147 @@ def test_cold_start_offline_returns_empty_stale_without_exceptions(tmp_path):
     asyncio.run(_run())
 
 
+def test_cold_cache_with_slow_source_responds_immediately(tmp_path):
+    """Issue #44 (T-15): pe cache gol cu sursă lentă, citirea răspunde imediat fără a aștepta timeout-ul."""
+    async def _run():
+        # 1. Sursă care răspunde în 1,5 s -> toate cele 3 citiri pe cache gol se termină imediat (< 0,5 s)
+        db_slow = SQLiteDatabase(tmp_path / "slow.db")
+        config_slow = SQLiteConfigStore(db_slow)
+        cache_slow = SQLiteCacheManager(
+            config_slow,
+            db_slow,
+            mail_provider=FakeMailProvider(delay_s=1.5),
+            weather_provider=FakeWeatherProvider(delay_s=1.5),
+            news_provider=FakeNewsProvider(delay_s=1.5),
+        )
+
+        t0 = time.perf_counter()
+        w_env = await cache_slow.get_weather()
+        e_env = await cache_slow.get_emails(EmailFilter.ALL, 20)
+        n_env = await cache_slow.get_news(None, 20)
+        elapsed = time.perf_counter() - t0
+
+        assert elapsed < 0.5, f"Citirile pe cache gol au blocat cererea {elapsed:.2f} s"
+        assert w_env.meta.is_stale is True
+        assert e_env.meta.is_stale is True
+        assert n_env.meta.is_stale is True
+
+        await cache_slow.aclose()
+        db_slow.close()
+
+        # 2. După ce refresh-ul pornit în fundal se termină, notifică on_data_updated și cache-ul devine proaspăt
+        db_fast = SQLiteDatabase(tmp_path / "fast.db")
+        config_fast = SQLiteConfigStore(db_fast)
+        notified: list[str] = []
+
+        async def _on_updated(widget: str) -> None:
+            notified.append(widget)
+
+        cache_fast = SQLiteCacheManager(
+            config_fast,
+            db_fast,
+            weather_provider=FakeWeatherProvider(delay_s=0.03),
+            on_data_updated=_on_updated,
+        )
+
+        first = await cache_fast.get_weather()
+        assert first.meta.is_stale is True
+
+        await asyncio.sleep(0.12)
+        assert "weather" in notified
+
+        second = await cache_fast.get_weather()
+        assert second.meta.is_stale is False
+        assert second.data.current.temperature_c == 9.5
+
+        await cache_fast.aclose()
+        db_fast.close()
+
+    asyncio.run(_run())
+
+
+def test_background_revalidation_respects_exponential_backoff(tmp_path):
+    """Issue #45 (T-16): o sursă căzută nu este apelată la fiecare citire mai des decât permite backoff-ul."""
+    async def _run():
+        # 1. Cu backoff implicit (min(30 * 2^n, 900)), 10 citiri consecutive după eșec fac 0 apeluri extra
+        db1 = SQLiteDatabase(tmp_path / "backoff_default.db")
+        config1 = SQLiteConfigStore(db1)
+        weather1 = FakeWeatherProvider(fail=False)
+        cache1 = SQLiteCacheManager(
+            config1,
+            db1,
+            weather_provider=weather1,
+            min_manual_refresh_interval_s=0.0,
+        )
+
+        assert (await cache1.refresh_with_status("weather", force=True)).success is True
+        weather1.fail = True
+        assert (await cache1.refresh_with_status("weather", force=True)).success is False
+        calls_after_failure = weather1.calls
+
+        for _ in range(10):
+            env = await cache1.get_weather()
+            assert env.meta.is_stale is True
+            await asyncio.sleep(0.02)
+
+        assert weather1.calls == calls_after_failure
+        await cache1.aclose()
+        db1.close()
+
+        # 2. Cu bază scurtă (0,1 s -> 0,2 s la 1 eșec, 0,4 s la 2 eșecuri), verificăm creșterea și resetarea
+        db2 = SQLiteDatabase(tmp_path / "backoff_short.db")
+        config2 = SQLiteConfigStore(db2)
+        weather2 = FakeWeatherProvider(fail=False)
+        cache2 = SQLiteCacheManager(
+            config2,
+            db2,
+            weather_provider=weather2,
+            min_manual_refresh_interval_s=0.0,
+            bg_backoff_base_s=0.1,
+            bg_backoff_max_s=0.5,
+        )
+
+        assert (await cache2.refresh_with_status("weather", force=True)).success is True
+        weather2.fail = True
+        # Eșec #1 -> backoff = min(0.1 * 2^1, 0.5) = 0.2 s
+        assert (await cache2.refresh_with_status("weather", force=True)).success is False
+        assert weather2.calls == 2
+
+        # În interiorul ferestrei de 0,2 s nu se face niciun retry
+        await asyncio.sleep(0.05)
+        await cache2.get_weather()
+        await asyncio.sleep(0.03)
+        assert weather2.calls == 2
+
+        # După expirarea ferestrei de 0,2 s, citirea declanșează 1 retry (Eșec #2 -> backoff = 0,4 s)
+        await asyncio.sleep(0.18)
+        await cache2.get_weather()
+        await asyncio.sleep(0.08)
+        assert weather2.calls == 3
+
+        # În interiorul ferestrei de 0,4 s (la ~0,15 s) nu se face retry
+        await asyncio.sleep(0.10)
+        await cache2.get_weather()
+        await asyncio.sleep(0.05)
+        assert weather2.calls == 3
+
+        # Sursa revine online; după expirarea backoff-ului de 0,4 s, revalidarea reușește și resetează starea
+        weather2.fail = False
+        await asyncio.sleep(0.32)
+        await cache2.get_weather()
+        await asyncio.sleep(0.08)
+        assert weather2.calls == 4
+
+        recovered = await cache2.get_weather()
+        assert recovered.meta.is_stale is False
+        assert recovered.meta.error is None
+
+        await cache2.aclose()
+        db2.close()
+
+    asyncio.run(_run())
+
+
 def test_email_filtering_mark_read_and_no_preview_in_list(tmp_path):
     db_file = tmp_path / "mail.db"
 
@@ -268,6 +430,8 @@ def test_email_filtering_mark_read_and_no_preview_in_list(tmp_path):
         db = SQLiteDatabase(db_file)
         config = SQLiteConfigStore(db)
         cache = SQLiteCacheManager(config, db, mail_provider=FakeMailProvider())
+
+        assert (await cache.refresh_with_status("email", force=True)).success is True
 
         all_env = await cache.get_emails(EmailFilter.ALL, 20)
         assert all_env.meta.source is DataSource.MOCK
@@ -303,6 +467,7 @@ def test_integration_with_fastapi_app(tmp_path, monkeypatch):
         mail_provider=FakeMailProvider(),
         weather_provider=FakeWeatherProvider(),
         news_provider=FakeNewsProvider(),
+        min_manual_refresh_interval_s=0.0,
     )
     app = create_app(
         Services(
@@ -318,6 +483,9 @@ def test_integration_with_fastapi_app(tmp_path, monkeypatch):
         with TestClient(app) as client:
             assert client.get("/api/weather").status_code == 200
             assert client.get("/api/news").status_code == 200
+
+            assert client.post("/api/refresh/email").status_code == 202
+            time.sleep(0.05)
             mail_res = client.get("/api/email").json()
             assert len(mail_res["data"]["items"]) == 2
             assert all("preview" not in e for e in mail_res["data"]["items"])

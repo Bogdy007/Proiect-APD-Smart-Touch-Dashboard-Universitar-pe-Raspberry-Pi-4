@@ -24,6 +24,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -451,7 +452,10 @@ class SQLiteCacheManager:
         news_provider: NewsProvider | None = None,
         ttls: dict[str, int] | None = None,
         min_manual_refresh_interval_s: float = 5.0,
+        bg_backoff_base_s: float = 30.0,
+        bg_backoff_max_s: float = 900.0,
         email_fetch_limit: int = 50,
+        on_data_updated: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._config_store = config_store
         if isinstance(db, SQLiteDatabase):
@@ -469,12 +473,18 @@ class SQLiteCacheManager:
         self._news_provider = news_provider
         self._ttl_overrides = dict(ttls or {})
         self._min_manual_refresh_interval_s = min_manual_refresh_interval_s
+        self._bg_backoff_base_s = bg_backoff_base_s
+        self._bg_backoff_max_s = bg_backoff_max_s
         self._email_fetch_limit = email_fetch_limit
+        self._on_data_updated = on_data_updated
 
         self._refresh_locks: dict[str, asyncio.Lock] = {
             s: asyncio.Lock() for s in CACHE_SOURCES
         }
         self._last_refresh_attempt: dict[str, float] = {}
+        self._consecutive_failures: dict[str, int] = {s: 0 for s in CACHE_SOURCES}
+        self._bg_backoff_until: dict[str, float] = {}
+        self._pending_bg_sources: set[str] = set()
         self._bg_tasks: set[asyncio.Task] = set()
 
     @property
@@ -508,6 +518,25 @@ class SQLiteCacheManager:
         except Exception:
             log.exception("Nu s-a putut citi TTL-ul din ConfigStore pentru %s", source)
         return DEFAULT_TTLS.get(source, 300)
+
+    def _compute_bg_backoff_s(
+        self, consecutive_failures: int, retry_after_s: float | None = None
+    ) -> float:
+        """Calculează intervalul de backoff pentru revalidările din citiri: min(30 * 2^n, 900)."""
+        backoff_s = min(
+            self._bg_backoff_base_s * (2 ** consecutive_failures),
+            self._bg_backoff_max_s,
+        )
+        if retry_after_s is not None and retry_after_s > backoff_s:
+            return float(retry_after_s)
+        return backoff_s
+
+    def _is_in_background_backoff(self, source: SourceName) -> bool:
+        """Returnează True dacă sursa se află în fereastra de backoff după eșecuri."""
+        retry_at = self._bg_backoff_until.get(source)
+        if retry_at is None:
+            return False
+        return time.monotonic() < retry_at
 
     # ------------------------------------------------------------------
     # Operații interne SQLite (cache_entries, source_state, telemetry)
@@ -571,9 +600,17 @@ class SQLiteCacheManager:
             conn.commit()
 
         await self._db.run(_op)
+        self._consecutive_failures[source] = 0
+        self._bg_backoff_until.pop(source, None)
 
-    async def _record_source_failure(self, source: SourceName, error_msg: str) -> None:
-        def _op(conn: sqlite3.Connection) -> None:
+    async def _record_source_failure(
+        self,
+        source: SourceName,
+        error_msg: str,
+        *,
+        retry_after_s: float | None = None,
+    ) -> int:
+        def _op(conn: sqlite3.Connection) -> int:
             conn.execute(
                 """
                 INSERT INTO source_state (source, consecutive_failures, last_error)
@@ -592,9 +629,18 @@ class SQLiteCacheManager:
                 """,
                 (error_msg, source),
             )
+            row = conn.execute(
+                "SELECT consecutive_failures FROM source_state WHERE source = ?",
+                (source,),
+            ).fetchone()
             conn.commit()
+            return int(row["consecutive_failures"]) if row else 1
 
-        await self._db.run(_op)
+        failures = await self._db.run(_op)
+        self._consecutive_failures[source] = failures
+        delay_s = self._compute_bg_backoff_s(failures, retry_after_s=retry_after_s)
+        self._bg_backoff_until[source] = time.monotonic() + delay_s
+        return failures
 
     async def _get_source_last_error(self, source: SourceName) -> str | None:
         def _op(conn: sqlite3.Connection) -> str | None:
@@ -686,24 +732,41 @@ class SQLiteCacheManager:
         return False
 
     def _schedule_background_refresh(self, source: SourceName) -> None:
-        """Stale-while-revalidate: declanșează refresh în fundal fără a bloca cererea."""
+        """Stale-while-revalidate: declanșează refresh în fundal cu respectarea backoff-ului."""
         if not self._has_provider(source):
             return
         if self._refresh_locks[source].locked():
             return
+        if self._is_in_background_backoff(source):
+            return
+        if source in self._pending_bg_sources:
+            return
+
+        self._pending_bg_sources.add(source)
 
         async def _runner() -> None:
             try:
-                await self.refresh_with_status(source, force=False)
+                res = await self.refresh_with_status(source, force=False)
+                if res.success and not res.skipped and self._on_data_updated is not None:
+                    try:
+                        await self._on_data_updated(source)
+                    except Exception:
+                        log.exception("Eroare în callback-ul on_data_updated pentru %s", source)
+            except asyncio.CancelledError:
+                raise
+            except sqlite3.ProgrammingError:
+                log.debug("Revalidarea în fundal pentru %s oprită (baza de date a fost închisă)", source)
             except Exception:
                 log.exception("Eroare neașteptată la revalidarea în fundal pentru %s", source)
+            finally:
+                self._pending_bg_sources.discard(source)
 
         task = asyncio.create_task(_runner())
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
 
     async def _load_entry_swr(self, source: SourceName) -> tuple[dict | None, DataMeta]:
-        """Citește din cache cu stale-while-revalidate și înregistrează telemetria."""
+        """Citește din cache cu stale-while-revalidate fără a bloca cererea HTTP pe cache miss."""
         t0 = time.perf_counter()
         entry = await self._read_entry(source)
         read_ms = (time.perf_counter() - t0) * 1000.0
@@ -722,7 +785,7 @@ class SQLiteCacheManager:
                 self._schedule_background_refresh(source)
             return entry, meta
 
-        # Cache miss (prima pornire / cache gol)
+        # Cache miss (prima pornire / cache gol): pornim refresh-ul în fundal și răspundem imediat
         await self._record_telemetry(
             source,
             operation="cache_read",
@@ -730,16 +793,7 @@ class SQLiteCacheManager:
             cache_hit=False,
             status="miss",
         )
-
-        if self._has_provider(source):
-            res = await self.refresh_with_status(source, force=True)
-            entry = await self._read_entry(source)
-            if entry is not None:
-                meta, _ = self._build_meta(entry)
-                return entry, meta
-            meta, _ = self._build_meta(None, fallback_error=res.error)
-            return None, meta
-
+        self._schedule_background_refresh(source)
         last_err = await self._get_source_last_error(source)
         meta, _ = self._build_meta(None, fallback_error=last_err)
         return None, meta
@@ -819,7 +873,7 @@ class SQLiteCacheManager:
                 latency_ms = (time.perf_counter() - t0) * 1000.0
                 err_msg = str(exc)
                 log.warning("Eroare sursă %s: %s (retry_after=%s)", source, err_msg, exc.retry_after_s)
-                await self._record_source_failure(source, err_msg)
+                await self._record_source_failure(source, err_msg, retry_after_s=exc.retry_after_s)
                 await self._record_telemetry(
                     source,
                     operation="source_fetch",
@@ -1071,6 +1125,7 @@ class SQLiteCacheManager:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         self._bg_tasks.clear()
+        self._pending_bg_sources.clear()
         if self._owns_db:
             self._db.close()
 
