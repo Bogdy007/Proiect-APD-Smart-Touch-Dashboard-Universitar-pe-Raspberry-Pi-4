@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import imaplib
 import ssl
@@ -118,7 +119,7 @@ def test_sanitize_html_reuses_clean_html():
 
 
 # ---------------------------------------------------------------------------
-# Teste pentru clientul IMAP simulat
+# Teste pentru clientul IMAP simulat (sincrone, cu asyncio.run — fără pytest-asyncio)
 # ---------------------------------------------------------------------------
 
 class FakeImapServer:
@@ -160,8 +161,7 @@ class FakeImapServer:
         self.logged_out = True
 
 
-@pytest.mark.asyncio
-async def test_imap_client_fetch_inbox_uses_ssl_context_and_partial_peek():
+def test_imap_client_fetch_inbox_uses_ssl_context_and_partial_peek():
     sample_eml = (
         b"From: Profesor <prof@unitbv.ro>\r\n"
         b"Subject: Curs APD\r\n"
@@ -187,7 +187,7 @@ async def test_imap_client_fetch_inbox_uses_ssl_context_and_partial_peek():
     client = ImapMailClient(cfg, imap_factory=factory)
 
     assert client.mode == "real"
-    emails = await client.fetch_inbox(limit=10)
+    emails = asyncio.run(client.fetch_inbox(limit=10))
 
     assert isinstance(captured_kwargs.get("ssl_context"), ssl.SSLContext)
     assert fake_server.last_fetch_spec == "(FLAGS BODY.PEEK[]<0.65536>)"
@@ -200,14 +200,13 @@ async def test_imap_client_fetch_inbox_uses_ssl_context_and_partial_peek():
     assert fake_server.logged_out is True
 
 
-@pytest.mark.asyncio
-async def test_imap_client_raises_source_error_on_auth_failure():
+def test_imap_client_raises_source_error_on_auth_failure():
     fake_server = FakeImapServer({}, fail_login=True)
     cfg = ImapConfig(host="student.unitbv.ro", port=993, username="u", password="wrong")
     client = ImapMailClient(cfg, imap_factory=lambda *a, **kw: fake_server)
 
     with pytest.raises(SourceError) as exc_info:
-        await client.fetch_inbox(limit=5)
+        asyncio.run(client.fetch_inbox(limit=5))
 
     assert exc_info.value.source == "email"
 
