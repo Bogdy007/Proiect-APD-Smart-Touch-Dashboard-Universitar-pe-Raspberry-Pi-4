@@ -57,6 +57,16 @@ Se completează cu ✔ / ✘ după integrarea modulului CACHE în `main`.
 
 ### 4.2 Deconectare reală pe placa #2
 
+Test preliminar pe laptop, 2 dec. 2026 (`main` + PR #42, backend cu servicii mock, Chromium la 800×480): am oprit backend-ul cu dashboard-ul deschis.
+
+| Verificare | Rezultat |
+|---|---|
+| Bara de stare trece pe „Offline” | da, după **8,2 s** (interfața interoghează `/api/health` la 10 s) |
+| Datele de vreme afișate rămân pe ecran | da (spec. 1.2, „Eroare de rețea locală”) |
+| Butoanele răspund vizual offline | da, starea apăsată apare în < 100 ms |
+
+Testul acoperă doar căderea backend-ului local. Pierderea internetului cu backend-ul pornit (T-13) se măsoară pe placă, după integrarea `rpi_metrics.py` și a cache-ului.
+
 | Rulare | Rețea | Până la „Offline” în bara de stare (s) | Insigna „Offline · acum X min” pe widget-uri | UI interactiv offline | Până la „Online” după reconectare (s) | Până la date proaspete (s) |
 |---|---|---|---|---|---|---|
 | 1 | | | | | | |
@@ -101,6 +111,28 @@ Panta memoriei în ultimele 30 de minute: backend — MB/min, Chromium — MB/mi
 
 ## 7. Auditul tactil și de accesibilitate
 
+### 7.1 Audit preliminar pe laptop (2 dec. 2026)
+
+Ce s-a verificat: `main` (`a3a13fb`) + PR #42 (`WeatherWidget`), interfața compilată și servită de backend cu servicii mock, Chromium la 800 × 480 px, scară 1, cu ecran tactil emulat. Ținte și fonturi măsurate cu `getBoundingClientRect` / `getComputedStyle`, contrastul și restul regulilor WCAG 2.1 AA cu axe-core 4.14. Widget-urile Email, Știri, Sistem, setările și ecranul PIN nu existau încă, deci auditul se reia pe placă după ce intră.
+
+| Verificare | Prag | Rezultat |
+|---|---|---|
+| Butoanele „Setări” și „Deblochează” | ≥ 44 × 44 px | 44 × 44 px, exact la prag ✔ |
+| Spațiul dintre ele | ≥ 8 px | 8 px (`--gap`) ✔ |
+| Text sub 16 px | 0 | 0 din 47 de texte ✔ |
+| `touch-action` | setat | `manipulation` pe `.dashboard`, `pan-y` pe sloturi, `pan-x pan-y` pe prognoza orară ✔ |
+| Încape pe ecran | fără derulare de pagină | 800 × 480, fără overflow ✔ |
+| Răspuns vizual la apăsare | < 150 ms | starea `:active` apare în < 100 ms pe ambele butoane ✔ |
+| Contrast | ≥ 4,5 : 1 | o problemă (A-01) ✘ |
+
+| # | Ecran / componentă | Problemă | Măsurat | Prag | Responsabil | Issue |
+|---|---|---|---|---|---|---|
+| A-01 | Bara de stare, insigna „Mock” | text roșu `#cf0000` pe `#320404` | 3,16 : 1 | 4,5 : 1 (spec. 1.1) | FE-1 | #48 |
+| A-02 | Widget Vreme, prognoza pe zile | lista pe zile e sub marginea widget-ului și apare doar după derulare verticală în widget, fără niciun indiciu că există | — | spec. 4 | FE-1 | observație în review-ul #42 |
+| A-03 | Tema | există o singură temă (întunecată); `DashboardConfig.theme` acceptă `light` / `dark` / `auto`, iar spec. 1.1 cere contrastul în ambele teme | — | spec. 1.1, 7 | FE-1 + FE-2 | observație |
+
+### 7.2 Audit pe placa #2
+
 | # | Ecran / componentă | Problemă | Măsurat | Prag | Responsabil | Issue |
 |---|---|---|---|---|---|---|
 | | | | | | | |
@@ -111,10 +143,11 @@ Lista completă, cu pașii de reproducere, e în [`test_plan.md`, secțiunea 11]
 
 | ID | Pe scurt | Responsabil | Severitate | Stare |
 |---|---|---|---|---|
-| D-01 | cache gol + sursă blocată: cererea API așteaptă timeout-ul | CACHE | critic | deschis (PR #34) |
-| D-02 | sursa căzută e reapelată la fiecare citire, fără backoff | CACHE | major | deschis (PR #34) |
-| D-03 | comentarii în linie în `.env.example` → `/api/health` 500 / pornire eșuată | DEVOPS + TL | major | deschis |
-| D-04 | vreme de rezervă cu 0 °C la prima pornire offline | PM + FE-1 | minor | deschis |
+| D-01 | cache gol + sursă blocată: cererea API așteaptă timeout-ul | CACHE | critic | deschis (#44) |
+| D-02 | sursa căzută e reapelată la fiecare citire, fără backoff | CACHE | major | deschis (#45) |
+| D-03 | comentarii în linie în `.env.example` → `/api/health` 500 / pornire eșuată | DEVOPS + TL | major | deschis (#46) |
+| D-04 | vreme de rezervă cu 0 °C la prima pornire offline | PM + FE-1 | minor | deschis (#47) |
+| A-01 | contrast 3,16 : 1 la insigna „Mock” din bara de stare | FE-1 | minor | deschis (#48) |
 
 ## 9. Concluzii pentru criteriile C1–C4
 
