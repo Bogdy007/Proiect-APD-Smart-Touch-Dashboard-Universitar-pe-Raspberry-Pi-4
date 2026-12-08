@@ -6,6 +6,7 @@ export default function WidgetShell({
  status,
  ageSeconds,
  emptyText,
+ toolbar,
  children,
 }) {
  const age = ageLabel(ageSeconds);
@@ -21,7 +22,7 @@ export default function WidgetShell({
      <span className="widget__age">actualizat {age}</span>
     )}
    </header>
-
+   {toolbar && <div className="widget__toolbar">{toolbar}</div>}
    <div className="widget__body">
     {status === "loading" && (
      <div className="widget__skeleton" aria-busy="true" />

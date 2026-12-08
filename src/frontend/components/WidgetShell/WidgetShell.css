@@ -58,3 +58,7 @@
   opacity: 0.5;
  }
 }
+
+.widget__toolbar {
+ padding: 0 12px 8px;
+}
