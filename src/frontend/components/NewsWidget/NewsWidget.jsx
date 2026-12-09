@@ -34,7 +34,7 @@ function normalize(d) {
   source: n.source_name,
   publishedAt: n.published_at,
   summary: n.summary,
-  url: n.url,
+  link: n.link,
  }));
 }
 
@@ -61,6 +61,7 @@ function useNewsSources() {
       .map((s) => ({ id: s.id, name: s.name })),
     );
    } catch {
+    /* fără surse: nu afișăm filtrul */
    }
   })();
   return () => controller.abort();
@@ -151,7 +152,7 @@ export default function NewsWidget() {
       <h3 className="news__panel-title">{selected.title}</h3>
       <p className="news__meta">{fmtDate(selected.publishedAt)}</p>
       <p className="news__summary">{(selected.summary ?? "").slice(0, 600)}</p>
-      <p className="news__meta">{domainOf(selected.url)}</p>
+      <p className="news__meta">{domainOf(selected.link)}</p>
      </div>
     </article>
    )}
