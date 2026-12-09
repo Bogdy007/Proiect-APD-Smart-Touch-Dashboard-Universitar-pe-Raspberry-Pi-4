@@ -22,8 +22,9 @@ export default function WidgetShell({
      <span className="widget__age">actualizat {age}</span>
     )}
    </header>
-   {toolbar && <div className="widget__toolbar">{toolbar}</div>}
+   
    <div className="widget__body">
+    {toolbar && <div className="widget__toolbar">{toolbar}</div>}
     {status === "loading" && (
      <div className="widget__skeleton" aria-busy="true" />
     )}
