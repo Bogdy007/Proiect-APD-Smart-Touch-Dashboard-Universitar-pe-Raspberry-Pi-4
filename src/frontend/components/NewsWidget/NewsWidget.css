@@ -107,7 +107,3 @@
 .news__summary {
  margin: 8px 0;
 }
-
-.news .widget__body::-webkit-scrollbar-thumb {
- min-height: 56px;
-}

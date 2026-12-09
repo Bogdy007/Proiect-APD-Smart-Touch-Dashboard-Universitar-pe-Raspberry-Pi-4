@@ -102,6 +102,7 @@ body {
  border: 2px solid transparent;
  background-clip: padding-box;
  border-radius: var(--radius);
+ min-height: 64px;
 }
 
 ::-webkit-scrollbar-thumb:active {
