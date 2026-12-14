@@ -11,7 +11,7 @@ Fiecare rol are fișierul lui cu taskurile pe etape. Planul complet (calendar, d
 | MAIL-1 | Mail Integration — conector real | Gaiu I. Ioana-Mădălina | [MAIL-1.md](MAIL-1.md) |
 | MAIL-2 | Mail Integration — Mock-Email, filtre | Ciocan S. Mihai-Cătălin | [MAIL-2.md](MAIL-2.md) |
 | DATA-WN | Weather / News Data Developer | Ciobănoiu G.M. Rareș-Alexandru | [DATA-WN.md](DATA-WN.md) |
-| SEC | Authentication & Security Engineer | LOC LIBER — de alocat | [SEC.md](SEC.md) |
+| SEC | Authentication & Security Engineer | Roiniță V. Adrian | [SEC.md](SEC.md) |
 | CACHE | Data Processing / Cache Engineer | Pricop G.L. Andrei-Bogdan | [CACHE.md](CACHE.md) |
 | QA | QA / Accessibility Engineer | Neculcea S.A. Sabin | [QA.md](QA.md) |
 | DEVOPS | DevOps / Raspberry Pi Engineer | Calu M. Radu-Alexandru | [DEVOPS.md](DEVOPS.md) |

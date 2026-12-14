@@ -8,24 +8,24 @@ Planificarea sprinturilor, backlog-ul pe GitHub, registrul de riscuri, raportul 
 
 ## M0 — săptămâna asta
 
-- [ ] Protecție pe `main`: merge doar prin PR, minimum 1 aprobare
-- [ ] Milestones: Sprint 1 (24 nov.), Sprint 2 (18 dec.), Sprint 3 (19 ian.), Demo final (~20 ian.)
-- [ ] Labels pe rol (`pm`, `tl`, `fe-1`, … `devops`) + `blocker`; board GitHub Project (Backlog → Done)
-- [ ] Issues asignate nominal pentru toate taskurile Sprint 1
-- [ ] Username-urile GitHub lipsă: MAIL-1, CACHE, QA
-- [ ] Rezolvă locul SEC (coleg neînscris sau redistribuire după 13 nov.)
+- [x] Protecție pe `main`: merge doar prin PR, minimum 1 aprobare
+- [x] Milestones: Sprint 1 (24 nov.), Sprint 2 (18 dec.), Sprint 3 (19 ian.), Demo final (~20 ian.)
+- [x] Labels pe rol (`pm`, `tl`, `fe-1`, … `devops`) + `blocker`; board GitHub Project (Backlog → Done)
+- [x] Issues asignate nominal pentru toate taskurile Sprint 1
+- [ ] Username-urile GitHub lipsă: MAIL-1, CACHE, SEC (QA a trimis: sabinnec)
+- [x] Rezolvă locul SEC (coleg neînscris sau redistribuire după 13 nov.)
 - [ ] Kick-off de 15–20 min cu toată echipa
-- [ ] `docs/management/project_plan.md` și `docs/management/risk_register.md`
+- [x] `docs/management/project_plan.md` și `docs/management/risk_register.md`
 
 ## Sprint 1
 
-- [ ] `docs/widget_specifications.md`: per widget — câmpuri, refresh implicit, stare offline, stare de eroare, interacțiuni tactile + scenariile de test pentru QA
-- [ ] `docs/management/sprint_1_report.md`
+- [x] `docs/widget_specifications.md`: per widget — câmpuri, refresh implicit, stare offline, stare de eroare, interacțiuni tactile + scenariile de test pentru QA
+- [x] `docs/management/sprint_1_report.md`
 
 ## Sprint 2
 
 - [ ] Sesiune în laborator cu toată aplicația pe placa #2
-- [ ] `scripts/report_generator.py`: citește telemetria de la CACHE → medie, p95, min/max, % disponibilitate (markdown/CSV)
+- [x] `scripts/report_generator.py`: citește telemetria de la CACHE → medie, p95, min/max, % disponibilitate (markdown/CSV) + teste
 - [ ] Raport Sprint 2 + actualizarea registrului de riscuri
 
 ## Sprint 3

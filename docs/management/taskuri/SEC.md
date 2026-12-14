@@ -1,8 +1,8 @@
 # SEC — Authentication & Security Engineer
 
-**Student:** LOC LIBER — de alocat · **GitHub:** —
+**Student:** Roiniță V. Adrian · **GitHub:** —
 
-PIN tactil cu auto-lock, credențiale sigure, protecție XSS. Dacă locul rămâne liber după 13 nov., taskurile se împart: `credential_store.py` și XSS email → MAIL-1, `auth_manager.py` și `security_model.md` → TL, ecranul PIN → FE-2, XSS RSS → DATA-WN.
+PIN tactil cu auto-lock, credențiale sigure, protecție XSS.
 
 **Fișierele tale:** `src/security/auth_manager.py`, `src/security/credential_store.py`, `docs/security_model.md`
 
