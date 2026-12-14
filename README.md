@@ -14,7 +14,7 @@ Dashboard tactil pe Raspberry Pi 4 #2: email universitar, vreme, știri RSS, cac
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn src.backend.app:app --reload
+uvicorn src.backend.app:app --env-file .env --reload
 ```
 
 Documentația API: http://127.0.0.1:8000/docs · Teste: `pytest`

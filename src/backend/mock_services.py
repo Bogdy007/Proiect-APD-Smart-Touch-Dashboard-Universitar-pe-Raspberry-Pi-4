@@ -3,6 +3,7 @@
 Scop: frontend-ul și testele pot lucra din ziua 1, fără adaptoare reale.
 Fiecare clasă se înlocuiește cu implementarea modulului responsabil:
   MockCacheService / MockConfigStore -> CACHE
+  MockMailProvider                   -> MAIL-2 (mock_mail_provider.py)
   MockAuthService                    -> SEC
   MockMetricsProvider                -> DEVOPS
 """
@@ -94,6 +95,17 @@ def _demo_weather() -> WeatherData:
 
 
 # ---------------------------------------------------------------------------
+# MAIL (mock): sursa de emailuri pentru cache-ul real cât timp MAIL_MODE=mock
+# ---------------------------------------------------------------------------
+
+class MockMailProvider:
+    mode = "mock"
+
+    async def fetch_inbox(self, limit: int = 50) -> list[EmailDetail]:
+        return _demo_emails()[:limit]
+
+
+# ---------------------------------------------------------------------------
 # CACHE (mock)
 # ---------------------------------------------------------------------------
 
@@ -106,7 +118,7 @@ class MockConfigStore:
             WidgetConfig(type="system", position=3, refresh_interval_s=30),
         ])
         self._sources: dict[str, NewsSource] = {}
-        for name, url in [("UNITBV", "https://www.unitbv.ro/rss"),
+        for name, url in [("UNITBV", "https://www.unitbv.ro/stiri-si-evenimente.feed?type=rss"),
                           ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index")]:
             src = NewsSource(id=hashlib.sha1(url.encode()).hexdigest()[:10], name=name, url=url)
             self._sources[src.id] = src

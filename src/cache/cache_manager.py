@@ -20,6 +20,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import sqlite3
 import threading
@@ -81,7 +82,7 @@ DEFAULT_WIDGETS: tuple[WidgetConfig, ...] = (
 )
 
 DEFAULT_NEWS_SOURCES: tuple[tuple[str, str], ...] = (
-    ("UNITBV", "https://www.unitbv.ro/rss"),
+    ("UNITBV", "https://www.unitbv.ro/stiri-si-evenimente.feed?type=rss"),
     ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
 )
 
@@ -106,6 +107,24 @@ def _from_iso(value: str | None) -> datetime | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def _env_number(name: str, default: float, low: float, high: float) -> float:
+    """Număr din mediu; o valoare invalidă sau în afara intervalului nu oprește backend-ul (D-03).
+
+    Un comentariu „# ...” rămas pe același rând (systemd nu îl elimină) e ignorat.
+    """
+    raw = os.environ.get(name, "").split("#", 1)[0].strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not low <= value <= high:  # fals și pentru NaN
+        log.warning("%s=%r invalid (permis: %s–%s); se folosește %s.", name, raw, low, high, default)
+        return default
+    return value
 
 
 def _source_id_for_url(url: str) -> str:
@@ -258,18 +277,15 @@ class SQLiteConfigStore:
                     ],
                 )
 
-            env_lat = os.environ.get("WEATHER_LAT", "45.6427")
-            env_lon = os.environ.get("WEATHER_LON", "25.5887")
-            env_lock = os.environ.get("SESSION_TIMEOUT_MIN", "5")
-            try:
-                lock_min = max(1, min(60, int(env_lock)))
-            except ValueError:
-                lock_min = 5
+            latitude = _env_number("WEATHER_LAT", 45.6427, -90, 90)
+            longitude = _env_number("WEATHER_LON", 25.5887, -180, 180)
+            # Aceeași regulă ca env_int din app.py: valorile prea mari / mici se limitează la 1–60.
+            lock_min = max(1, min(60, int(_env_number("SESSION_TIMEOUT_MIN", 5, -1e6, 1e6))))
 
             default_settings = {
                 "location_name": "Brașov",
-                "latitude": str(float(env_lat)),
-                "longitude": str(float(env_lon)),
+                "latitude": str(latitude),
+                "longitude": str(longitude),
                 "auto_lock_minutes": str(lock_min),
                 "theme": "auto",
             }
@@ -505,6 +521,24 @@ class SQLiteCacheManager:
             self._weather_provider = weather_provider
         if news_provider is not None:
             self._news_provider = news_provider
+
+    def drop_emails_from_other_mode(self) -> None:
+        """Șterge emailurile rămase în cache din celălalt MAIL_MODE (se apelează la pornire).
+
+        Altfel, dacă IMAP-ul nu răspunde, emailurile demonstrative ar apărea drept
+        emailuri reale vechi, iar cele reale ar rămâne vizibile într-un demo pe mock.
+        """
+        is_mock = getattr(self._mail_provider, "mode", "live") == "mock"
+        operator = "!=" if is_mock else "="
+
+        def _op(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                f"DELETE FROM cache_entries WHERE source = 'email' AND origin_source {operator} ?",
+                (DataSource.MOCK.value,),
+            )
+            conn.commit()
+
+        self._db.execute_sync(_op)
 
     async def get_ttl(self, source: str) -> int:
         """Returnează TTL-ul (secunde) configurat pentru o sursă."""

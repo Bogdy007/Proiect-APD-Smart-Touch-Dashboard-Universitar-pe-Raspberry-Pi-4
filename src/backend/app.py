@@ -10,7 +10,9 @@ kiosk-ul are nevoie de un singur serviciu. Calea se poate schimba cu
 variabila de mediu FRONTEND_DIST.
 
 app.py nu conține logică de achiziție sau cache: doar rutează cererile către
-serviciile din interfaces.py. Implementările reale se injectează în create_app().
+serviciile din interfaces.py. Implementările se leagă în default_services():
+DATA_MODE=real (implicit) folosește cache-ul SQLite și adaptoarele reale, iar
+DATA_MODE=mock rulează fără internet și fără bază de date.
 
 Regulă de ne-blocare: serviciile sincrone (MetricsProvider, AuthService) pot
 face operații lente (psutil, hash scrypt), așa că se apelează DOAR prin
@@ -24,6 +26,7 @@ import asyncio
 import contextlib
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,8 +38,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from src.adapters.mail_client import ImapMailClient
+from src.adapters.news_rss_adapter import RssNewsAdapter
+from src.adapters.weather_adapter import OpenMeteoWeatherAdapter
+from src.cache.cache_manager import DEFAULT_DB_PATH, SQLiteCacheManager, SQLiteConfigStore, SQLiteDatabase
+
 from .interfaces import AuthError, AuthService, CacheService, ConfigStore, MetricsProvider
-from .mock_services import MockAuthService, MockCacheService, MockConfigStore, MockMetricsProvider
+from .mock_services import (
+    MockAuthService,
+    MockCacheService,
+    MockConfigStore,
+    MockMailProvider,
+    MockMetricsProvider,
+)
 from .schemas import (
     AuthStatus,
     DashboardConfig,
@@ -83,6 +97,7 @@ class Services:
     auth: AuthService
     metrics: MetricsProvider
     mail_mode: str = "mock"
+    aclose: Callable[[], Awaitable[None]] | None = None  # eliberează resursele la oprire (baza de date)
 
 
 def _env_value(name: str, default: str) -> str:
@@ -112,16 +127,50 @@ def env_int(name: str, default: int, low: int, high: int) -> int:
     return max(low, min(high, value))
 
 
-def default_services() -> Services:
-    """Serviciile mock. Se înlocuiesc pe măsură ce modulele reale sunt livrate."""
-    config = MockConfigStore()
-    return Services(
-        cache=MockCacheService(config),
-        config=config,
-        auth=MockAuthService(session_minutes=env_int("SESSION_TIMEOUT_MIN", 5, 1, 60)),
-        metrics=MockMetricsProvider(),
-        mail_mode=env_choice("MAIL_MODE", ("mock", "real"), "mock"),
+def default_services(on_data_updated: Callable[[str], Awaitable[None]] | None = None) -> Services:
+    """Leagă modulele echipei. Încă mock: autentificarea (SEC) și metricile (DEVOPS).
+
+    `on_data_updated(widget)` e apelat de cache după o actualizare reușită în fundal.
+    """
+    mail_mode = env_choice("MAIL_MODE", ("mock", "real"), "mock")
+    auth = MockAuthService(session_minutes=env_int("SESSION_TIMEOUT_MIN", 5, 1, 60))
+    metrics = MockMetricsProvider()
+
+    if env_choice("DATA_MODE", ("real", "mock"), "real") == "mock":
+        mock_config = MockConfigStore()
+        return Services(cache=MockCacheService(mock_config), config=mock_config, auth=auth, metrics=metrics,
+                        mail_mode=mail_mode)
+
+    db = SQLiteDatabase(_env_value("CACHE_DB_PATH", "") or DEFAULT_DB_PATH)
+    config = SQLiteConfigStore(db)
+    cache = SQLiteCacheManager(
+        config,
+        db,
+        mail_provider=ImapMailClient() if mail_mode == "real" else MockMailProvider(),
+        weather_provider=OpenMeteoWeatherAdapter(),
+        news_provider=RssNewsAdapter(),
+        on_data_updated=on_data_updated,
     )
+    cache.drop_emails_from_other_mode()
+
+    async def aclose() -> None:
+        await cache.aclose()
+        db.close()
+
+    return Services(cache=cache, config=config, auth=auth, metrics=metrics, mail_mode=mail_mode, aclose=aclose)
+
+
+async def _warm_up(services: Services) -> None:
+    """Citește o dată fiecare sursă la pornire: cache-ul actualizează în fundal doar ce e expirat."""
+    for read in (
+        services.cache.get_weather(),
+        services.cache.get_news(None, 1),
+        services.cache.get_emails(EmailFilter.ALL, 1),
+    ):
+        try:
+            await read
+        except Exception:
+            log.exception("Eroare la încălzirea cache-ului")
 
 
 # ---------------------------------------------------------------------------
@@ -191,15 +240,24 @@ ERR_404 = {404: {"model": ErrorResponse}}
 def create_app(services: Services | None = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
+        active: Services = app.state.services
         task = asyncio.create_task(_metrics_loop(app))
+        if active.aclose is not None:
+            await _warm_up(active)
         yield
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        if active.aclose is not None:
+            await active.aclose()
 
     app = FastAPI(title="Smart Touch Dashboard API", version="1.0.0", lifespan=lifespan)
-    app.state.services = services or default_services()
     app.state.ws = ConnectionManager()
+
+    async def data_updated(widget: str) -> None:
+        await app.state.ws.broadcast(WsEventType.DATA_UPDATED, {"widget": widget})
+
+    app.state.services = services or default_services(data_updated)
 
     # UI-ul rulează pe același RPi; în dezvoltare FE poate rula pe alt port (ex. Vite 5173).
     app.add_middleware(
