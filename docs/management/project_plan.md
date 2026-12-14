@@ -1,6 +1,6 @@
 # Plan de proiect — Smart Touch Dashboard (Echipa 5)
 
-> Responsabil: Project Manager (Panainte Bogdan-Dumitru) · Versiune 1.0 · 5 noiembrie 2026
+> Responsabil: Project Manager (Panainte Bogdan-Dumitru) · Versiune 1.1 · 14 decembrie 2026 (v1.0: 5 noiembrie 2026)
 > Disciplina: Achiziția și Prelucrarea Datelor (APD), 2026–2027 · Coordonator: Ș.l. dr. ing. Dragoș Bratu
 
 ## 1. Obiectiv
@@ -32,7 +32,7 @@ Funcționalități opționale, doar după ce MVP-ul e stabil: mod zi/noapte, evi
 | MAIL-1 | Conector email real | Gaiu I. Ioana-Mădălina | `src/adapters/mail_client.py`, `mail_parser.py` |
 | MAIL-2 | Mock-Email și filtre | Ciocan S. Mihai-Cătălin | `src/adapters/mock_mail_provider.py`, `mail_service.py` |
 | DATA-WN | Meteo + RSS | Ciobănoiu G.M. Rareș-Alexandru | `src/adapters/weather_adapter.py`, `news_rss_adapter.py` |
-| SEC | Autentificare și securitate | **loc liber** (vezi R2 în registrul de riscuri) | `src/security/`, `docs/security_model.md` |
+| SEC | Autentificare și securitate | Roiniță V. Adrian | `src/security/`, `docs/security_model.md` |
 | CACHE | Cache + scheduler | Pricop G.L. Andrei-Bogdan | `src/cache/cache_manager.py`, `scheduler.py` |
 | QA | Teste + accesibilitate | Neculcea S.A. Sabin | `tests/test_api_and_offline.py`, `docs/performance_and_qa_report.md` |
 | DEVOPS | RPi, kiosk, CI | Calu M. Radu-Alexandru | `scripts/setup_kiosk.sh`, `*.service`, `src/monitoring/rpi_metrics.py`, `.github/workflows/ci.yml` |
@@ -51,6 +51,31 @@ Taskurile detaliate ale fiecărui rol: [`docs/management/taskuri/`](taskuri/READ
 | Prezentare finală | ~20 ian. 2027 (e-Learning) | Demo live ~12 min, 3–4 prezentatori, întrebări individuale pentru toți 11 |
 
 Fiecare etapă are un milestone pe GitHub; progresul se urmărește pe board-ul din GitHub Projects.
+
+## 4.1 Replanificare la 14 decembrie (v1.1)
+
+La 4 zile înainte de finalul Sprint 2, MVP-ul nu e complet (detalii în `sprint_2_report.md`). Modulele livrate nu sunt încă legate în `default_services()`, iar DEVOPS, MAIL-2, FE-2 și SEC nu au început. Calendarul se ajustează astfel:
+
+| Până la | Ce trebuie să fie pe `main` | Responsabili |
+|---|---|---|
+| 16 dec. | Răspuns de la DEVOPS, MAIL-2, FE-2, SEC; altfel se aplică redistribuirea de mai jos | PM |
+| 18 dec. | `scheduler.py` (PR); adaptoarele meteo/știri și cache-ul legate în `default_services()` | CACHE, TL, DATA-WN |
+| 18 dec. | Placa #2 configurată, CI (`ci.yml`) | DEVOPS |
+| 4 ian. | Mock-Email + `mail_service.py`, `auth_manager.py` + `credential_store.py`, `EmailWidget` | MAIL-2, SEC, FE-2 |
+| 4 ian. | Kiosk + systemd + `setup_kiosk.sh` (C1) | DEVOPS |
+| 9 ian. | `SettingsModal`, ecranul PIN, `PerformanceWidget`, WebSocket în frontend; MVP complet pe placă | FE-1, FE-2, TL |
+| 19 ian. | Măsurătorile din secțiunea 14, repetiția demo-ului, video de backup | QA, PM, toți |
+
+Perioada tampon din vacanță devine perioadă de lucru pentru ce a rămas din MVP. Documentația și testele rămân în Sprint 3.
+
+**Redistribuire dacă un membru nu răspunde până pe 16 dec.** (se anunță coordonatorul):
+
+| Rol inactiv | Cine preia ce blochează MVP-ul |
+|---|---|
+| DEVOPS | Placa și kiosk-ul → TL + PM, într-o sesiune de laborator; CI → TL |
+| MAIL-2 | Mock-Email + `mail_service.py` → MAIL-1 |
+| SEC | `credential_store.py` → MAIL-1; `auth_manager.py` + `security_model.md` → TL (conform R2) |
+| FE-2 | `EmailWidget` și `SettingsModal` → FE-1; `PerformanceWidget` → PM |
 
 ## 5. Dependențe critice
 
