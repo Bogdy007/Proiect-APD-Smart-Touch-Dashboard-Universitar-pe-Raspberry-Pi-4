@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -42,6 +43,8 @@ DEFAULT_TIMEOUT_S = 10.0
 
 HOURLY_COUNT = 12
 DAILY_COUNT = 5
+# Retry-After este transmis către CACHE; îl limităm ca să nu blocheze schedulerul
+MAX_RETRY_AFTER_S = 3600.0
 
 # Câmpurile cerute din API, pe cele trei blocuri (current/hourly/daily)
 CURRENT_FIELDS = (
@@ -332,13 +335,38 @@ class OpenMeteoWeatherAdapter:
 
 
 def _retry_after_s(response: httpx.Response) -> float | None:
-    """Extrage Retry-After (secunde) din header la HTTP 429, dacă există."""
+    """Extrage Retry-After la HTTP 429: secunde sau HTTP-date (RFC 9110).
+
+    Returnează întotdeauna o valoare finită în [0, MAX_RETRY_AFTER_S]
+    sau None dacă header-ul lipsește / e invalid. Adaptorul nu face retry;
+    doar transmite indicația către CACHE prin SourceError.retry_after_s.
+    """
     if response.status_code != 429:
         return None
     raw = response.headers.get("Retry-After")
     if raw is None:
         return None
-    try:
-        return max(0.0, float(raw))
-    except ValueError:
+    value = raw.strip()
+    if not value:
         return None
+
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = None
+    if seconds is not None:
+        # NaN / ±Infinity / negative sunt invalide pentru backoff
+        if not math.isfinite(seconds) or seconds < 0:
+            return None
+        return min(MAX_RETRY_AFTER_S, seconds)
+
+    # Format HTTP-date: "Wed, 21 Oct 2015 07:28:00 GMT"
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=timezone.utc)
+    delta = (retry_at - datetime.now(timezone.utc)).total_seconds()
+    # Dată expirată -> 0 (se poate reîncerca imediat), nu valoare negativă
+    return min(MAX_RETRY_AFTER_S, max(0.0, delta))

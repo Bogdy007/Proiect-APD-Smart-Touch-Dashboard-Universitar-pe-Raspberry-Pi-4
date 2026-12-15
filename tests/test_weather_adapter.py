@@ -323,3 +323,51 @@ def test_daily_excludes_today_returns_next_5_days():
     assert len(days) == DAILY_COUNT == 5
     assert NOW.date() not in days
     assert days == sorted(days)
+
+
+# ---------------------------------------------------------------------------
+# Sprint 2: Retry-After (secunde + HTTP-date, valori invalide/extreme)
+# ---------------------------------------------------------------------------
+
+def _fetch_429(headers=None):
+    def handler(request):
+        return httpx.Response(429, json={"error": "rate limited"}, headers=headers or {})
+
+    with pytest.raises(SourceError) as exc:
+        _fetch(_adapter(handler))
+    return exc.value
+
+
+def test_retry_after_429_without_header():
+    assert _fetch_429().retry_after_s is None
+
+
+def test_retry_after_429_seconds():
+    assert _fetch_429({"Retry-After": "30"}).retry_after_s == 30.0
+
+
+def test_retry_after_429_http_date_future():
+    from email.utils import format_datetime
+
+    future = datetime.now(timezone.utc) + timedelta(seconds=300)
+    value = _fetch_429({"Retry-After": format_datetime(future)}).retry_after_s
+    assert value is not None and 200 < value <= 300
+
+
+def test_retry_after_429_http_date_expired():
+    from email.utils import format_datetime
+
+    past = datetime.now(timezone.utc) - timedelta(seconds=300)
+    assert _fetch_429({"Retry-After": format_datetime(past)}).retry_after_s == 0.0
+
+
+@pytest.mark.parametrize("raw", ["abc", "-5", "nan", "inf", "-inf", "1e999", "", "  "])
+def test_retry_after_429_invalid_values_return_none(raw):
+    assert _fetch_429({"Retry-After": raw}).retry_after_s is None
+
+
+def test_retry_after_429_zero_and_huge_values():
+    assert _fetch_429({"Retry-After": "0"}).retry_after_s == 0.0
+    # valoare finită uriașă -> clamp la MAX_RETRY_AFTER_S, nu blochează schedulerul
+    value = _fetch_429({"Retry-After": "999999999"}).retry_after_s
+    assert value == 3600.0

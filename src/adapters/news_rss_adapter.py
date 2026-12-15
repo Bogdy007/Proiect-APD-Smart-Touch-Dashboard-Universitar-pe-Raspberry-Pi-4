@@ -23,8 +23,10 @@ import hashlib
 import html
 import io
 import logging
+import math
 import re
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -40,6 +42,8 @@ log = logging.getLogger(__name__)
 SOURCE_NAME = "news"
 DEFAULT_TIMEOUT_S = 10.0
 SUMMARY_MAX_CHARS = 600
+# Retry-After este transmis către CACHE; îl limităm ca să nu blocheze schedulerul
+MAX_RETRY_AFTER_S = 3600.0
 # Unele feed-uri (ex. phys.org) resping cererile fără User-Agent
 USER_AGENT = "SmartTouchDashboard/1.0 (educational project; Raspberry Pi)"
 
@@ -115,7 +119,6 @@ def _parse_published(entry: dict[str, Any]) -> datetime | None:
         except ValueError:
             # RSS date format: "Sun, 22 Nov 2026 10:15:00 +0200"
             try:
-                from email.utils import parsedate_to_datetime
                 dt = parsedate_to_datetime(raw)
             except (TypeError, ValueError):
                 continue
@@ -326,15 +329,41 @@ class RssNewsAdapter:
 
     @staticmethod
     def _retry_after_s(response: httpx.Response) -> float | None:
+        """Extrage Retry-After la HTTP 429: secunde sau HTTP-date (RFC 9110).
+
+        Returnează întotdeauna o valoare finită în [0, MAX_RETRY_AFTER_S]
+        sau None dacă header-ul lipsește / e invalid. Adaptorul nu face retry;
+        doar transmite indicația către CACHE prin SourceError.retry_after_s.
+        """
         if response.status_code != 429:
             return None
         raw = response.headers.get("Retry-After")
         if raw is None:
             return None
-        try:
-            return max(0.0, float(raw))
-        except ValueError:
+        value = raw.strip()
+        if not value:
             return None
+
+        try:
+            seconds = float(value)
+        except ValueError:
+            seconds = None
+        if seconds is not None:
+            # NaN / ±Infinity / negative sunt invalide pentru backoff
+            if not math.isfinite(seconds) or seconds < 0:
+                return None
+            return min(MAX_RETRY_AFTER_S, seconds)
+
+        # Format HTTP-date: "Wed, 21 Oct 2015 07:28:00 GMT"
+        try:
+            retry_at = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        delta = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        # Dată expirată -> 0 (se poate reîncerca imediat), nu valoare negativă
+        return min(MAX_RETRY_AFTER_S, max(0.0, delta))
 
     # ------------------------------------------------------------------
     # Gestionarea clientului httpx (injectabil pentru teste)
