@@ -36,7 +36,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .interfaces import AuthError, AuthService, CacheService, ConfigStore, MetricsProvider
-from .mock_services import MockAuthService, MockCacheService, MockConfigStore, MockMetricsProvider
+from .mock_services import MockAuthService, MockCacheService, MockConfigStore
+from ..monitoring.rpi_metrics import RpiMetricsProvider
 from .schemas import (
     AuthStatus,
     DashboardConfig,
@@ -119,7 +120,7 @@ def default_services() -> Services:
         cache=MockCacheService(config),
         config=config,
         auth=MockAuthService(session_minutes=env_int("SESSION_TIMEOUT_MIN", 5, 1, 60)),
-        metrics=MockMetricsProvider(),
+        metrics=RpiMetricsProvider(),
         mail_mode=env_choice("MAIL_MODE", ("mock", "real"), "mock"),
     )
 
