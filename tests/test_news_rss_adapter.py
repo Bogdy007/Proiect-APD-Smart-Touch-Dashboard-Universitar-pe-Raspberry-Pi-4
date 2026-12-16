@@ -413,3 +413,147 @@ def test_mixed_plain_text_and_markup_preserved():
     item = _fetch(adapter, [_source()])[0]
     # tagurile sunt înlocuite cu spațiu -> rămâne un spațiu înainte de punct
     assert item.summary == "Temperatura a fost 32 grade, iar vântul a atins < 40 km/h. Detalii: link și observații ."
+
+
+# ---------------------------------------------------------------------------
+# Sprint 2: validarea unui flux nou înainte de salvare (validate_feed)
+# ---------------------------------------------------------------------------
+
+def _validate(adapter, url):
+    return asyncio.run(adapter.validate_feed(url))
+
+
+def test_validate_feed_accepts_valid_rss():
+    adapter = _adapter({"https://example.com/feed.xml": httpx.Response(200, content=GOOD_RSS)})
+    _validate(adapter, "https://example.com/feed.xml")  # nu ridică excepție
+
+
+def test_validate_feed_accepts_valid_atom():
+    body = _atom(_atom_entry("Articol", "https://example.com/a1"))
+    adapter = _adapter({"https://atom.example.com/feed": httpx.Response(200, content=body)})
+    _validate(adapter, "https://atom.example.com/feed")
+
+
+def test_validate_feed_accepts_empty_but_valid_feed():
+    adapter = _adapter({"https://example.com/empty.xml": httpx.Response(200, content=_rss(""))})
+    _validate(adapter, "https://example.com/empty.xml")
+
+
+def test_validate_feed_rejects_html_page():
+    adapter = _adapter({"https://example.com/page": httpx.Response(200, content=b"<html><body>OK</body></html>")})
+    with pytest.raises(SourceError):
+        _validate(adapter, "https://example.com/page")
+
+
+def test_validate_feed_rejects_invalid_xml():
+    adapter = _adapter({"https://example.com/broken.xml": httpx.Response(200, content=b"asta nu e xml {{{")})
+    with pytest.raises(SourceError):
+        _validate(adapter, "https://example.com/broken.xml")
+
+
+def test_validate_feed_rejects_truncated_rss():
+    # XML tăiat la jumătate: feedparser setează bozo și nu extrage niciun entry
+    adapter = _adapter({"https://example.com/trunc.xml": httpx.Response(200, content=b"<rss><channel><item>")})
+    with pytest.raises(SourceError):
+        _validate(adapter, "https://example.com/trunc.xml")
+
+
+def test_validate_feed_rejects_http_404():
+    adapter = _adapter({})  # orice URL -> 404
+    with pytest.raises(SourceError):
+        _validate(adapter, "https://example.com/lipsa.xml")
+
+
+def test_validate_feed_rejects_http_500():
+    adapter = _adapter({"https://example.com/feed.xml": httpx.Response(500, text="err")})
+    with pytest.raises(SourceError):
+        _validate(adapter, "https://example.com/feed.xml")
+
+
+def test_validate_feed_rejects_timeout():
+    adapter = _adapter({"https://example.com/feed.xml": httpx.ReadTimeout("slow")})
+    with pytest.raises(SourceError):
+        _validate(adapter, "https://example.com/feed.xml")
+
+
+def test_validate_feed_follows_redirect_to_valid_feed():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/vechi":
+            return httpx.Response(301, headers={"Location": "/nou"})
+        return httpx.Response(200, content=GOOD_RSS)
+
+    adapter = RssNewsAdapter(client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    _validate(adapter, "https://example.com/vechi")
+
+
+@pytest.mark.parametrize("url", ["ftp://example.com/feed.xml", "notaurl", "file:///etc/passwd", ""])
+def test_validate_feed_rejects_unacceptable_protocol_or_empty(url):
+    adapter = _adapter({})
+    with pytest.raises(SourceError):
+        _validate(adapter, url)
+
+
+def test_validate_feed_uses_bytesio_for_feedparser(monkeypatch):
+    """Validarea folosește același mecanism sigur ca fetch (BytesIO, nu path)."""
+    import io as _io
+    import feedparser as _fp
+
+    captured = []
+    real_parse = _fp.parse
+
+    def spy(arg, *a, **kw):
+        captured.append(arg)
+        return real_parse(arg, *a, **kw)
+
+    monkeypatch.setattr(_fp, "parse", spy)
+    adapter = _adapter({"https://example.com/feed.xml": httpx.Response(200, content=GOOD_RSS)})
+    _validate(adapter, "https://example.com/feed.xml")
+    assert captured and isinstance(captured[0], _io.BytesIO)
+
+
+# ---------------------------------------------------------------------------
+# Sprint 2: Retry-After (secunde + HTTP-date, valori invalide/extreme)
+# ---------------------------------------------------------------------------
+
+def _fetch_429(headers=None):
+    routes = {"https://example.com/feed.xml": httpx.Response(429, headers=headers or {})}
+    with pytest.raises(SourceError) as exc:
+        _fetch(_adapter(routes), [_source()])
+    return exc.value
+
+
+def test_retry_after_429_without_header():
+    assert _fetch_429().retry_after_s is None
+
+
+def test_retry_after_429_seconds():
+    assert _fetch_429({"Retry-After": "45"}).retry_after_s == 45.0
+
+
+def test_retry_after_429_http_date_future():
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    future = datetime.now(timezone.utc) + timedelta(seconds=300)
+    value = _fetch_429({"Retry-After": format_datetime(future)}).retry_after_s
+    assert value is not None and 200 < value <= 300
+
+
+def test_retry_after_429_http_date_expired():
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    past = datetime.now(timezone.utc) - timedelta(seconds=300)
+    assert _fetch_429({"Retry-After": format_datetime(past)}).retry_after_s == 0.0
+
+
+@pytest.mark.parametrize("raw", ["abc", "-5", "nan", "inf", "-inf", "1e999", "", "  "])
+def test_retry_after_429_invalid_values_return_none(raw):
+    assert _fetch_429({"Retry-After": raw}).retry_after_s is None
+
+
+def test_retry_after_429_zero_and_huge_values():
+    assert _fetch_429({"Retry-After": "0"}).retry_after_s == 0.0
+    # valoare finită uriașă -> clamp la MAX_RETRY_AFTER_S, nu blochează schedulerul
+    value = _fetch_429({"Retry-After": "999999999"}).retry_after_s
+    assert value == 3600.0

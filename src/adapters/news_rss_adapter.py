@@ -23,9 +23,12 @@ import hashlib
 import html
 import io
 import logging
+import math
 import re
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import feedparser
 import httpx
@@ -39,6 +42,8 @@ log = logging.getLogger(__name__)
 SOURCE_NAME = "news"
 DEFAULT_TIMEOUT_S = 10.0
 SUMMARY_MAX_CHARS = 600
+# Retry-After este transmis către CACHE; îl limităm ca să nu blocheze schedulerul
+MAX_RETRY_AFTER_S = 3600.0
 # Unele feed-uri (ex. phys.org) resping cererile fără User-Agent
 USER_AGENT = "SmartTouchDashboard/1.0 (educational project; Raspberry Pi)"
 
@@ -114,7 +119,6 @@ def _parse_published(entry: dict[str, Any]) -> datetime | None:
         except ValueError:
             # RSS date format: "Sun, 22 Nov 2026 10:15:00 +0200"
             try:
-                from email.utils import parsedate_to_datetime
                 dt = parsedate_to_datetime(raw)
             except (TypeError, ValueError):
                 continue
@@ -185,12 +189,50 @@ class RssNewsAdapter:
 
         return self._deduplicate_and_sort(items)
 
+    async def validate_feed(self, url: str) -> None:
+        """Verifică că `url` returnează un flux RSS/Atom valid, înainte de salvare.
+
+        HTTP 200 nu este suficient: conținutul trebuie să fie un flux RSS 2.0
+        sau Atom pe care feedparser îl recunoaște. Un feed valid dar gol este
+        acceptat. La orice problemă ridică SourceError (inclusiv retry_after_s
+        la HTTP 429), fără să salveze nimic — persistența aparține CACHE-ului.
+        """
+        url_str = str(url).strip()
+        if not url_str:
+            raise SourceError(SOURCE_NAME, "URL-ul sursei este gol")
+        if urlsplit(url_str).scheme.lower() not in ("http", "https"):
+            raise SourceError(SOURCE_NAME, f"protocol neacceptat pentru sursa nouă: {url_str!r}")
+
+        async with self._maybe_client() as client:
+            feed = await self._download_feed(client, url_str, label=url_str)
+
+        if not getattr(feed, "version", ""):
+            raise SourceError(
+                SOURCE_NAME,
+                f"'{url_str}' nu a returnat un flux RSS/Atom valid",
+            )
+        # bozo = XML strict stricat; feedparser poate extrage 'articole' fantomă
+        # din el. Acceptăm bozo doar dacă măcar un entry produce un NewsItem valid,
+        # exact ca în fetch(); altfel fluxul e inutilizabil -> respingem.
+        if getattr(feed, "bozo", 0) and feed.entries:
+            probe = NewsSource(id="validation", name=url_str, url=url_str, enabled=True)
+            if not any(self._to_news_item(probe, e) is not None for e in feed.entries):
+                raise SourceError(
+                    SOURCE_NAME,
+                    f"flux invalid la '{url_str}': {feed.bozo_exception}",
+                )
+        elif getattr(feed, "bozo", 0):
+            raise SourceError(
+                SOURCE_NAME,
+                f"flux invalid la '{url_str}': {feed.bozo_exception}",
+            )
+
     # ------------------------------------------------------------------
     # Descărcare și parsare per sursă
     # ------------------------------------------------------------------
 
-    async def _fetch_source(self, client: httpx.AsyncClient, source: NewsSource) -> list[NewsItem]:
-        url = str(source.url)
+    async def _download_feed(self, client: httpx.AsyncClient, url: str, *, label: str) -> Any:
+        """Descarcă `url` și îl parsează cu feedparser. Ridică SourceError la eșec."""
         try:
             response = await client.get(
                 url,
@@ -199,23 +241,25 @@ class RssNewsAdapter:
             )
             response.raise_for_status()
         except httpx.TimeoutException as e:
-            raise SourceError(SOURCE_NAME, f"timeout la '{source.name}' ({url})") from e
+            raise SourceError(SOURCE_NAME, f"timeout la '{label}' ({url})") from e
         except httpx.HTTPStatusError as e:
             retry_after = self._retry_after_s(e.response)
             raise SourceError(
                 SOURCE_NAME,
-                f"HTTP {e.response.status_code} la '{source.name}' ({url})",
+                f"HTTP {e.response.status_code} la '{label}' ({url})",
                 retry_after_s=retry_after,
             ) from e
         except httpx.HTTPError as e:
-            raise SourceError(SOURCE_NAME, f"eroare de rețea la '{source.name}': {e}") from e
+            raise SourceError(SOURCE_NAME, f"eroare de rețea la '{label}': {e}") from e
 
         # feedparser e sincron; îl rulăm în thread ca să nu blocheze bucla de evenimente.
         # BytesIO e obligatoriu: altfel feedparser tratează bytes scurți ca
         # nume de fișier/cale locală și poate citi fișiere de pe disc.
-        feed = await asyncio.to_thread(
-            feedparser.parse, io.BytesIO(response.content)
-        )
+        return await asyncio.to_thread(feedparser.parse, io.BytesIO(response.content))
+
+    async def _fetch_source(self, client: httpx.AsyncClient, source: NewsSource) -> list[NewsItem]:
+        url = str(source.url)
+        feed = await self._download_feed(client, url, label=source.name)
 
         if not feed.entries:
             # bozo = XML stricat; version gol = conținut care nu e deloc RSS/Atom (ex. HTML)
@@ -285,15 +329,41 @@ class RssNewsAdapter:
 
     @staticmethod
     def _retry_after_s(response: httpx.Response) -> float | None:
+        """Extrage Retry-After la HTTP 429: secunde sau HTTP-date (RFC 9110).
+
+        Returnează întotdeauna o valoare finită în [0, MAX_RETRY_AFTER_S]
+        sau None dacă header-ul lipsește / e invalid. Adaptorul nu face retry;
+        doar transmite indicația către CACHE prin SourceError.retry_after_s.
+        """
         if response.status_code != 429:
             return None
         raw = response.headers.get("Retry-After")
         if raw is None:
             return None
-        try:
-            return max(0.0, float(raw))
-        except ValueError:
+        value = raw.strip()
+        if not value:
             return None
+
+        try:
+            seconds = float(value)
+        except ValueError:
+            seconds = None
+        if seconds is not None:
+            # NaN / ±Infinity / negative sunt invalide pentru backoff
+            if not math.isfinite(seconds) or seconds < 0:
+                return None
+            return min(MAX_RETRY_AFTER_S, seconds)
+
+        # Format HTTP-date: "Wed, 21 Oct 2015 07:28:00 GMT"
+        try:
+            retry_at = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        delta = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        # Dată expirată -> 0 (se poate reîncerca imediat), nu valoare negativă
+        return min(MAX_RETRY_AFTER_S, max(0.0, delta))
 
     # ------------------------------------------------------------------
     # Gestionarea clientului httpx (injectabil pentru teste)
