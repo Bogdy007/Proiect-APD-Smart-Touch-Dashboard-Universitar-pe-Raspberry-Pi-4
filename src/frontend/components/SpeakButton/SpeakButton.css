@@ -1,0 +1,14 @@
+.speak-btn {
+ flex: none;
+ width: var(--touch-min);
+ height: var(--touch-min);
+ background: var(--bg);
+ border: 1px solid var(--border);
+ border-radius: var(--radius);
+ color: var(--text);
+}
+
+.speak-btn:active {
+ background: var(--surface-pressed);
+ border-color: var(--accent);
+}
