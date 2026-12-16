@@ -69,7 +69,18 @@ app.py ── Envelope{data, meta} ──▶ UI  (meta.is_stale → „Mod Offli
 | Monitorizare | `src/monitoring/rpi_metrics.py` | `MetricsProvider` | DEVOPS |
 | UI | `src/frontend/` | consumă API-ul de mai jos | FE-1, FE-2 |
 
-Până la livrarea modulelor reale, `app.py` folosește implementările din `src/backend/mock_services.py`. Fiecare owner își înlocuiește mock-ul în `default_services()` printr-un PR.
+Modulele se leagă în `default_services()` din `app.py`. Starea actuală:
+
+| Serviciu | Implementare |
+|---|---|
+| Cache și configurare | `SQLiteCacheManager` + `SQLiteConfigStore` |
+| Vreme, știri | `OpenMeteoWeatherAdapter`, `RssNewsAdapter` |
+| Email | `MAIL_MODE=mock` → `MockMailProvider` (până la modulul MAIL-2), `MAIL_MODE=real` → `ImapMailClient` |
+| Autentificare, metrici | încă mock, până la modulele SEC și DEVOPS |
+
+La pornire, fiecare sursă e citită o dată din cache, iar ce lipsește sau a expirat se aduce în fundal. Când datele noi ajung în cache, interfața primește evenimentul `data_updated` pe WebSocket. Până la integrarea `scheduler.py`, actualizările ulterioare pornesc la citire (stale-while-revalidate).
+
+`DATA_MODE=mock` pornește backend-ul doar cu date demonstrative, fără internet și fără bază de date. Testele rulează implicit așa (`tests/conftest.py`). Fiecare owner își înlocuiește mock-ul rămas printr-un PR.
 
 ## 4. Contracte între module
 
@@ -190,8 +201,10 @@ Clientul se reconectează automat cu backoff (1 s, 2 s, 4 s, maxim 30 s).
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn src.backend.app:app --host 127.0.0.1 --port 8000 --reload
+uvicorn src.backend.app:app --host 127.0.0.1 --port 8000 --env-file .env --reload
 ```
+
+Fără `--env-file .env`, setările din `.env` nu sunt citite. Pe placă le încarcă systemd, prin `EnvironmentFile`.
 
 În dezvoltare interfața rulează separat, pe Vite (`npm run dev`, portul 5173), cu proxy pentru `/api` și `/ws` către portul 8000.
 
@@ -207,7 +220,7 @@ Un singur proces servește totul pe `http://127.0.0.1:8000`:
 
 ```bash
 cd src/frontend && npm ci && npm run build && cd ../..
-uvicorn src.backend.app:app --host 127.0.0.1 --port 8000
+uvicorn src.backend.app:app --host 127.0.0.1 --port 8000 --env-file .env
 # Chromium --kiosk http://127.0.0.1:8000
 ```
 

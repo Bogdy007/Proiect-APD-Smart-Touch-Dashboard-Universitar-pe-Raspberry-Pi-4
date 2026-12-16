@@ -12,11 +12,16 @@ import httpx
 import pytest
 
 from src.backend import interfaces
+from src.adapters.mail_client import ImapMailClient
+from src.adapters.news_rss_adapter import RssNewsAdapter
+from src.adapters.weather_adapter import OpenMeteoWeatherAdapter
 from src.backend.app import Services, create_app
+from src.cache.cache_manager import SQLiteCacheManager, SQLiteConfigStore
 from src.backend.mock_services import (
     MockAuthService,
     MockCacheService,
     MockConfigStore,
+    MockMailProvider,
     MockMetricsProvider,
 )
 from src.backend.schemas import SessionInfo
@@ -36,6 +41,12 @@ ASYNC_PROTOCOLS = [
 ASYNC_IMPLEMENTATIONS = [
     (MockCacheService, interfaces.CacheService),
     (MockConfigStore, interfaces.ConfigStore),
+    (SQLiteCacheManager, interfaces.CacheService),
+    (SQLiteConfigStore, interfaces.ConfigStore),
+    (OpenMeteoWeatherAdapter, interfaces.WeatherProvider),
+    (RssNewsAdapter, interfaces.NewsProvider),
+    (ImapMailClient, interfaces.MailProvider),
+    (MockMailProvider, interfaces.MailProvider),
 ]
 
 
