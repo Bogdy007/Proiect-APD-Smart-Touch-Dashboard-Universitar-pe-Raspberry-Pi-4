@@ -36,6 +36,9 @@ class FakeNews:
             for s in sources
         ]
 
+    async def validate_feed(self, url):
+        return None
+
 
 class FakeImap:
     mode = "real"
@@ -178,3 +181,51 @@ def test_configuration_survives_restart(real):
         assert c.put("/api/config", json=cfg, headers={"Authorization": f"Bearer {token}"}).status_code == 200
     with TestClient(app_module.create_app()) as c:
         assert c.get("/api/config").json()["location_name"] == "Sibiu"
+
+
+class CheckedNews(FakeNews):
+    """Validatorul acceptă doar adrese care se termină în .xml."""
+
+    async def validate_feed(self, url):
+        if not url.endswith(".xml"):
+            raise SourceError("news", f"'{url}' nu a returnat un flux RSS/Atom valid")
+
+
+def _unlock(c):
+    token = c.post("/api/auth/unlock", json={"pin": c.app.state.services.auth._pin}).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_invalid_feed_is_rejected_and_not_saved(real, monkeypatch):
+    monkeypatch.setattr(app_module, "RssNewsAdapter", CheckedNews)
+    with TestClient(app_module.create_app()) as c:
+        before = c.get("/api/news/sources").json()
+        r = c.post("/api/news/sources", json={"name": "Pagina", "url": "https://example.com/"}, headers=_unlock(c))
+        assert r.status_code == 422
+        assert r.json() == {"code": "INVALID_FEED",
+                            "message": "Adresa nu este un flux RSS/Atom care poate fi citit."}
+        assert c.get("/api/news/sources").json() == before
+
+
+def test_valid_feed_is_saved(real, monkeypatch):
+    monkeypatch.setattr(app_module, "RssNewsAdapter", CheckedNews)
+    with TestClient(app_module.create_app()) as c:
+        r = c.post("/api/news/sources", json={"name": "Flux", "url": "https://example.com/rss.xml"},
+                   headers=_unlock(c))
+        assert r.status_code == 201
+        assert "Flux" in [s["name"] for s in c.get("/api/news/sources").json()]
+
+
+def test_validation_needs_an_unlocked_session(real, monkeypatch):
+    """Fără PIN nu se face nicio cerere către adresa trimisă."""
+    calls = []
+
+    class Spy(CheckedNews):
+        async def validate_feed(self, url):
+            calls.append(url)
+
+    monkeypatch.setattr(app_module, "RssNewsAdapter", Spy)
+    with TestClient(app_module.create_app()) as c:
+        r = c.post("/api/news/sources", json={"name": "X", "url": "http://127.0.0.1:22/"})
+        assert r.status_code == 401
+    assert calls == []
