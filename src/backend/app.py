@@ -43,7 +43,7 @@ from src.adapters.news_rss_adapter import RssNewsAdapter
 from src.adapters.weather_adapter import OpenMeteoWeatherAdapter
 from src.cache.cache_manager import DEFAULT_DB_PATH, SQLiteCacheManager, SQLiteConfigStore, SQLiteDatabase
 
-from .interfaces import AuthError, AuthService, CacheService, ConfigStore, MetricsProvider
+from .interfaces import AuthError, AuthService, CacheService, ConfigStore, MetricsProvider, SourceError
 from .mock_services import (
     MockAuthService,
     MockCacheService,
@@ -98,6 +98,8 @@ class Services:
     metrics: MetricsProvider
     mail_mode: str = "mock"
     aclose: Callable[[], Awaitable[None]] | None = None  # eliberează resursele la oprire (baza de date)
+    # Verifică un flux RSS/Atom înainte de salvare; ridică SourceError. None = fără verificare (mock).
+    validate_news_url: Callable[[str], Awaitable[None]] | None = None
 
 
 def _env_value(name: str, default: str) -> str:
@@ -143,12 +145,13 @@ def default_services(on_data_updated: Callable[[str], Awaitable[None]] | None = 
 
     db = SQLiteDatabase(_env_value("CACHE_DB_PATH", "") or DEFAULT_DB_PATH)
     config = SQLiteConfigStore(db)
+    news = RssNewsAdapter()
     cache = SQLiteCacheManager(
         config,
         db,
         mail_provider=ImapMailClient() if mail_mode == "real" else MockMailProvider(),
         weather_provider=OpenMeteoWeatherAdapter(),
-        news_provider=RssNewsAdapter(),
+        news_provider=news,
         on_data_updated=on_data_updated,
     )
     cache.drop_emails_from_other_mode()
@@ -157,7 +160,8 @@ def default_services(on_data_updated: Callable[[str], Awaitable[None]] | None = 
         await cache.aclose()
         db.close()
 
-    return Services(cache=cache, config=config, auth=auth, metrics=metrics, mail_mode=mail_mode, aclose=aclose)
+    return Services(cache=cache, config=config, auth=auth, metrics=metrics, mail_mode=mail_mode, aclose=aclose,
+                    validate_news_url=news.validate_feed)
 
 
 async def _warm_up(services: Services) -> None:
@@ -231,6 +235,7 @@ UnlockedDep = Annotated[str, Depends(require_unlocked)]
 
 ERR_401 = {401: {"model": ErrorResponse}}
 ERR_404 = {404: {"model": ErrorResponse}}
+ERR_422 = {422: {"model": ErrorResponse}}
 
 
 # ---------------------------------------------------------------------------
@@ -353,8 +358,16 @@ def _register_routes(app: FastAPI) -> None:
     async def list_sources(s: ServicesDep):
         return await s.config.list_news_sources()
 
-    @app.post("/api/news/sources", response_model=NewsSource, status_code=201, responses=ERR_401, tags=["news"])
+    @app.post("/api/news/sources", response_model=NewsSource, status_code=201, responses={**ERR_401, **ERR_422},
+              tags=["news"])
     async def add_source(body: NewsSourceCreate, s: ServicesDep, _: UnlockedDep):
+        if s.validate_news_url is not None:
+            try:
+                await s.validate_news_url(str(body.url))
+            except SourceError as e:
+                log.info("Sursă RSS respinsă: %s", e)
+                raise HTTPException(422, {"code": "INVALID_FEED",
+                                          "message": "Adresa nu este un flux RSS/Atom care poate fi citit."})
         src = await s.config.add_news_source(body)
         await s.cache.refresh("news")
         await app.state.ws.broadcast(WsEventType.CONFIG_UPDATED)

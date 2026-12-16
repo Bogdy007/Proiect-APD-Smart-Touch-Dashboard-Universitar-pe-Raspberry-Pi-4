@@ -126,7 +126,7 @@ Bază: `http://127.0.0.1:8000`. Documentație interactivă generată automat: `/
 | GET | `/api/config` | `DashboardConfig` |
 | PUT 🔒 | `/api/config` | `DashboardConfig` → `DashboardConfig` |
 | GET | `/api/news/sources` | `list[NewsSource]` |
-| POST 🔒 | `/api/news/sources` | `NewsSourceCreate` → `NewsSource` (201) |
+| POST 🔒 | `/api/news/sources` | `NewsSourceCreate` → `NewsSource` (201); 422 `INVALID_FEED` dacă adresa nu e un flux RSS/Atom care poate fi citit |
 | PATCH 🔒 | `/api/news/sources/{id}` | `NewsSourceUpdate` → `NewsSource` |
 | DELETE 🔒 | `/api/news/sources/{id}` | `204` |
 
@@ -158,7 +158,7 @@ Bază: `http://127.0.0.1:8000`. Documentație interactivă generată automat: `/
 
 ### Erori
 
-Toate erorile au forma `{"code": "...", "message": "..."}`. Coduri stabile: `AUTH_REQUIRED`, `INVALID_PIN`, `LOCKED_OUT`, `NOT_FOUND`, `INVALID_CONFIG`. FE decide comportamentul după `code`, nu după `message`.
+Toate erorile au forma `{"code": "...", "message": "..."}`. Coduri stabile: `AUTH_REQUIRED`, `INVALID_PIN`, `LOCKED_OUT`, `NOT_FOUND`, `INVALID_CONFIG`, `INVALID_FEED`. FE decide comportamentul după `code`, nu după `message`.
 
 ### WebSocket `/ws`
 
