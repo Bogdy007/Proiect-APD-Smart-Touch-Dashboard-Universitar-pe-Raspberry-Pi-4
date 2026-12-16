@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DisplayMenu from "../DisplayMenu/DisplayMenu";
 import "./StatusBar.css";
 
 const timeFmt = new Intl.DateTimeFormat("ro-RO", {
@@ -125,6 +126,7 @@ export default function StatusBar({
    )}
 
    <div className="status-bar__actions">
+    <DisplayMenu />
     <button
      type="button"
      className="touch-target status-bar__btn"

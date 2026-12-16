@@ -59,6 +59,11 @@
  }
 }
 
+.widget__actions {
+ display: inline-flex;
+ gap: var(--gap);
+}
+
 .widget__toolbar {
  padding-bottom: 8px;
 }

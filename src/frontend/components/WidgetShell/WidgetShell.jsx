@@ -7,6 +7,7 @@ export default function WidgetShell({
  ageSeconds,
  emptyText,
  toolbar,
+ actions,
  children,
 }) {
  const age = ageLabel(ageSeconds);
@@ -20,6 +21,9 @@ export default function WidgetShell({
     )}
     {status === "live" && age && (
      <span className="widget__age">actualizat {age}</span>
+    )}
+    {actions && (status === "live" || status === "stale") && (
+     <span className="widget__actions">{actions}</span>
     )}
    </header>
    

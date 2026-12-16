@@ -107,3 +107,7 @@
 .news__summary {
  margin: 8px 0;
 }
+
+.news__panel-head .news__speak {
+ margin-left: auto;
+}
