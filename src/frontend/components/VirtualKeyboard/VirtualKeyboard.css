@@ -1,0 +1,142 @@
+.vk {
+  --key-h: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.vk--docked {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 1000;
+  width: var(--screen-width);
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.vk--numeric {
+  --key-h: 64px;
+  width: 100%;
+  max-width: 280px;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+.vk__preview {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--touch-min);
+  padding: 0 12px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.vk__caret {
+  flex: none;
+  width: 2px;
+  height: 24px;
+  margin-left: 2px;
+  background: var(--accent);
+  animation: vk-blink 1s steps(1) infinite;
+}
+
+@keyframes vk-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.vk__row {
+  display: flex;
+  gap: var(--gap);
+}
+
+.vk__key {
+  min-width: var(--touch-min);
+  height: var(--key-h);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: 20px;
+  cursor: default;
+  transition: background-color var(--press-duration) linear;
+}
+
+.vk--numeric .vk__key {
+  font-size: 24px;
+}
+
+.vk__key:active {
+  background: var(--surface-pressed);
+  border-color: var(--accent);
+}
+
+.vk__key--special {
+  background: var(--surface-pressed);
+  font-size: var(--font-base);
+}
+
+.vk__key--ok {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.vk__key--on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.kf {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 6px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  transition: border-color var(--press-duration) linear;
+}
+
+.kf--active {
+  border-color: var(--accent);
+}
+
+.kf__label {
+  color: var(--text-secondary);
+}
+
+.kf__value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kf__placeholder {
+  color: var(--text-secondary);
+}
