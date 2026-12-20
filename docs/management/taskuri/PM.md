@@ -26,7 +26,7 @@ Planificarea sprinturilor, backlog-ul pe GitHub, registrul de riscuri, raportul 
 
 - [ ] Sesiune în laborator cu toată aplicația pe placa #2
 - [x] `scripts/report_generator.py`: citește telemetria de la CACHE → medie, p95, min/max, % disponibilitate (markdown/CSV) + teste
-- [ ] Raport Sprint 2 + actualizarea registrului de riscuri
+- [x] Raport Sprint 2 + actualizarea registrului de riscuri
 
 ## Sprint 3
 
