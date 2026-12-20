@@ -1,6 +1,8 @@
 import useEnvelope from "../../hooks/useEnvelope";
 import WidgetShell from "../WidgetShell/WidgetShell";
 import WeatherIcon from "./WeatherIcon";
+import SpeakButton from "../SpeakButton/SpeakButton";
+import { weatherSentence } from "../../utils/speech";
 import "./WeatherWidget.css";
 
 const hourFmt = new Intl.DateTimeFormat("ro-RO", {
@@ -63,6 +65,7 @@ export default function WeatherWidget() {
    status={status}
    ageSeconds={ageSeconds}
    emptyText="Fără date meteo"
+   actions={<SpeakButton text={() => weatherSentence(data)} label="Citește vremea" />}
   >
    {w && (
     <>

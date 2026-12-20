@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import useEnvelope from "../../hooks/useEnvelope";
 import { ageLabel } from "../../utils/ageLabel";
 import WidgetShell from "../WidgetShell/WidgetShell";
+import SpeakButton from "../SpeakButton/SpeakButton";
 import "./NewsWidget.css";
 
 const fullDateFmt = new Intl.DateTimeFormat("ro-RO", {
@@ -140,6 +141,11 @@ export default function NewsWidget() {
     <article className="news__panel" aria-label="Rezumatul știrii">
      <header className="news__panel-head">
       <span className="news__meta">{selected.source}</span>
+      <SpeakButton
+       className="news__speak"
+       text={`${selected.title}. ${(selected.summary ?? "").slice(0, 600)}`}
+       label="Citește știrea"
+      />
       <button
        type="button"
        className="touch-target news__close"

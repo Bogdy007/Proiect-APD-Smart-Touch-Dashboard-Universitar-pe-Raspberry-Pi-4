@@ -1,0 +1,65 @@
+/*
+ * Teme vizuale (funcționalitate opțională, secțiunea 13 din specificație).
+ * Tema de noapte e paleta implicită din variables.css; aici sunt doar diferențele.
+ * Tema se alege din meniul „Afișare” (StatusBar) și se aplică prin <html data-theme>.
+ */
+
+:root,
+[data-theme="dark"] {
+ --page-bg: #000;
+ --alert-bg: #4a0d05;
+ --alert-border: #ff9f43;
+ --alert-urgent-bg: #5c0000;
+ --alert-urgent-border: #ff3b3b;
+}
+
+[data-theme="light"] {
+ --page-bg: #e9dfdd;
+ --bg: #f7f1f0;
+ --surface: #ffffff;
+ --surface-pressed: #f1d9d7;
+ --border: #d6a3a0;
+ --text: #2a0b0a;
+ --text-secondary: #6e3c39;
+ --accent: #c4161c;
+
+ --color-online: #1f8f4e;
+ --color-offline: #a85500;
+ --color-danger: #c00000;
+
+ --alert-bg: #fff3e0;
+ --alert-border: #a85500;
+ --alert-urgent-bg: #ffe5e5;
+ --alert-urgent-border: #c00000;
+}
+
+/* Contrast ridicat: alb pe negru, contururi groase, accent galben. */
+[data-theme="contrast"] {
+ --page-bg: #000;
+ --bg: #000;
+ --surface: #000;
+ --surface-pressed: #333;
+ --border: #fff;
+ --text: #fff;
+ --text-secondary: #f0f0f0;
+ --accent: #ffd400;
+
+ --color-online: #00ff66;
+ --color-offline: #ffb000;
+ --color-danger: #ff4d4d;
+
+ --alert-bg: #000;
+ --alert-border: #ffd400;
+ --alert-urgent-bg: #000;
+ --alert-urgent-border: #ff4d4d;
+}
+
+[data-theme="contrast"] .dashboard__slot,
+[data-theme="contrast"] .dashboard__status {
+ border-width: 2px;
+}
+
+[data-theme="contrast"] :focus-visible {
+ outline: 3px solid var(--accent);
+ outline-offset: 2px;
+}

@@ -1,6 +1,6 @@
 import './DashboardGrid.css';
 
-export default function DashboardGrid({ statusBar, widgets }) {
+export default function DashboardGrid({ statusBar, widgets, overlay }) {
   return (
     <div className="dashboard">
       <header className="dashboard__status">{statusBar}</header>
@@ -16,6 +16,8 @@ export default function DashboardGrid({ statusBar, widgets }) {
           </section>
         ))}
       </main>
+
+      {overlay}
     </div>
   );
 }
