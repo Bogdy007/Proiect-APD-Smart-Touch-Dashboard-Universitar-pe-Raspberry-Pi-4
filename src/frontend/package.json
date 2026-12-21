@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test tests/alerts.test.js"
+    "test": "node --test tests/alerts.test.js tests/performance.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",

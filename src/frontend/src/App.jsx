@@ -3,6 +3,7 @@ import StatusBar from "../components/StatusBar/StatusBar";
 import WeatherWidget from "../components/WeatherWidget/WeatherWidget";
 import NewsWidget from "../components/NewsWidget/NewsWidget";
 import AlertBanner from "../components/AlertBanner/AlertBanner";
+import PerformanceWidget from "../components/PerformanceWidget/PerformanceWidget";
 import useTheme from "../hooks/useTheme";
 
 const slot = (t) => <div style={{ padding: 12 }}>{t}</div>;
@@ -18,7 +19,7 @@ export default function App() {
     { id: "email", title: "Email", element: slot("EMAIL WIDGET") },
     { id: "weather", title: "Vreme", element: <WeatherWidget /> },
     { id: "news", title: "Știri", element: <NewsWidget /> },
-    { id: "system", title: "Sistem", element: slot("SYSTEM WIDGET") },
+    { id: "system", title: "Sistem", element: <PerformanceWidget /> },
    ]}
   />
  );
