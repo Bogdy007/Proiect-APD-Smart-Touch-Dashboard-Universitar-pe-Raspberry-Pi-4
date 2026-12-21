@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from src.backend import interfaces
+from src.adapters.mock_mail_provider import MockMailProvider
 from src.adapters.mail_client import ImapMailClient
 from src.adapters.news_rss_adapter import RssNewsAdapter
 from src.adapters.weather_adapter import OpenMeteoWeatherAdapter
@@ -21,7 +22,6 @@ from src.backend.mock_services import (
     MockAuthService,
     MockCacheService,
     MockConfigStore,
-    MockMailProvider,
     MockMetricsProvider,
 )
 from src.backend.schemas import SessionInfo

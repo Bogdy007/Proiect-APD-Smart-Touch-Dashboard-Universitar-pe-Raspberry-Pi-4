@@ -38,7 +38,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.adapters.mail_client import ImapMailClient
+from src.adapters.mail_service import create_mail_provider
 from src.adapters.news_rss_adapter import RssNewsAdapter
 from src.adapters.weather_adapter import OpenMeteoWeatherAdapter
 from src.cache.cache_manager import DEFAULT_DB_PATH, SQLiteCacheManager, SQLiteConfigStore, SQLiteDatabase
@@ -48,7 +48,6 @@ from .mock_services import (
     MockAuthService,
     MockCacheService,
     MockConfigStore,
-    MockMailProvider,
     MockMetricsProvider,
 )
 from .schemas import (
@@ -149,7 +148,7 @@ def default_services(on_data_updated: Callable[[str], Awaitable[None]] | None = 
     cache = SQLiteCacheManager(
         config,
         db,
-        mail_provider=ImapMailClient() if mail_mode == "real" else MockMailProvider(),
+        mail_provider=create_mail_provider(mail_mode),
         weather_provider=OpenMeteoWeatherAdapter(),
         news_provider=news,
         on_data_updated=on_data_updated,
@@ -328,8 +327,9 @@ def _register_routes(app: FastAPI) -> None:
         s: ServicesDep,
         filter: EmailFilter = EmailFilter.ALL,
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        q: Annotated[str, Query(max_length=200)] = "",
     ):
-        return await s.cache.get_emails(filter, limit)
+        return await s.cache.get_emails(filter, limit, q=q)
 
     @app.get("/api/email/{email_id}", response_model=Envelope[EmailDetail], responses={**ERR_401, **ERR_404},
              tags=["email"])
@@ -338,6 +338,7 @@ def _register_routes(app: FastAPI) -> None:
         if result is None:
             raise HTTPException(404, {"code": "NOT_FOUND", "message": "Email inexistent."})
         await s.cache.mark_read(email_id)
+        result.data.is_read = True
         return result
 
     # --- Vreme ------------------------------------------------------------

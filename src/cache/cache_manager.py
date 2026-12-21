@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
+from src.adapters.mail_service import filter_emails
 from src.backend.interfaces import (
     ConfigStore,
     MailProvider,
@@ -962,7 +963,7 @@ class SQLiteCacheManager:
     # Implementarea protocolului CacheService
     # ------------------------------------------------------------------
 
-    async def get_emails(self, filter: EmailFilter, limit: int) -> Envelope[EmailList]:
+    async def get_emails(self, filter: EmailFilter, limit: int, q: str = "") -> Envelope[EmailList]:
         entry, meta = await self._load_entry_swr("email")
         if entry is None:
             return Envelope[EmailList](data=EmailList(items=[], unread_count=0), meta=meta)
@@ -971,11 +972,7 @@ class SQLiteCacheManager:
         all_emails = [EmailDetail.model_validate(item) for item in raw_items]
         unread_count = sum(1 for e in all_emails if not e.is_read)
 
-        filtered = sorted(all_emails, key=lambda e: e.received_at, reverse=True)
-        if filter is EmailFilter.UNREAD:
-            filtered = [e for e in filtered if not e.is_read]
-        elif filter is EmailFilter.PRIORITY:
-            filtered = [e for e in filtered if e.is_priority]
+        filtered = filter_emails(all_emails, filter, q)
 
         # Lista NU are voie să conțină câmpul `preview` (Privacy Lock)
         summaries = [

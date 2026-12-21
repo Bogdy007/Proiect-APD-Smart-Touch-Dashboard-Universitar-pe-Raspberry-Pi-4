@@ -17,6 +17,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from .interfaces import AuthError
+from src.adapters.mail_service import filter_emails
 from .schemas import (
     AuthStatus,
     DashboardConfig,
@@ -95,17 +96,6 @@ def _demo_weather() -> WeatherData:
 
 
 # ---------------------------------------------------------------------------
-# MAIL (mock): sursa de emailuri pentru cache-ul real cât timp MAIL_MODE=mock
-# ---------------------------------------------------------------------------
-
-class MockMailProvider:
-    mode = "mock"
-
-    async def fetch_inbox(self, limit: int = 50) -> list[EmailDetail]:
-        return _demo_emails()[:limit]
-
-
-# ---------------------------------------------------------------------------
 # CACHE (mock)
 # ---------------------------------------------------------------------------
 
@@ -155,12 +145,8 @@ class MockCacheService:
         self._emails = {e.id: e for e in _demo_emails()}
         self._config_store = config_store
 
-    async def get_emails(self, filter: EmailFilter, limit: int) -> Envelope[EmailList]:
-        items = sorted(self._emails.values(), key=lambda e: e.received_at, reverse=True)
-        if filter is EmailFilter.UNREAD:
-            items = [e for e in items if not e.is_read]
-        elif filter is EmailFilter.PRIORITY:
-            items = [e for e in items if e.is_priority]
+    async def get_emails(self, filter: EmailFilter, limit: int, q: str = "") -> Envelope[EmailList]:
+        items = filter_emails(self._emails.values(), filter, q)
         summaries = [EmailSummary(**e.model_dump(exclude={"preview"})) for e in items[:limit]]
         unread = sum(1 for e in self._emails.values() if not e.is_read)
         return Envelope[EmailList](data=EmailList(items=summaries, unread_count=unread), meta=_meta())
