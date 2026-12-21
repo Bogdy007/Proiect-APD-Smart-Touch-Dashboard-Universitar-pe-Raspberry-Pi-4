@@ -77,7 +77,7 @@ export default function NewsWidget() {
  const [selected, setSelected] = useState(null);
 
  const url = `/api/news?limit=30${sourceId ? `&source_id=${encodeURIComponent(sourceId)}` : ""}`;
- const { data, status, ageSeconds } = useEnvelope(url, { pollMs: 60000 });
+ const { data, status, ageSeconds } = useEnvelope(url, { widget: "news" });
 
  const items = status === "live" || status === "stale" ? normalize(data) : [];
 
