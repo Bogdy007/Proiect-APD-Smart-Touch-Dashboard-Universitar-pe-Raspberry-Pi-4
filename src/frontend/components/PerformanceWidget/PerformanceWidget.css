@@ -1,0 +1,134 @@
+.perf {
+ display: flex;
+ flex-direction: column;
+ gap: var(--gap);
+ height: 100%;
+ min-height: 0;
+}
+
+.perf__meters {
+ display: grid;
+ grid-template-columns: auto minmax(64px, 0.6fr) 1fr auto;
+ gap: var(--gap);
+ align-items: start;
+}
+
+.perf__meter {
+ display: flex;
+ flex-direction: column;
+ gap: 2px;
+ min-width: 0;
+}
+
+.perf__label {
+ color: var(--text-secondary);
+ font-size: 13px;
+ white-space: nowrap;
+}
+
+.perf__value {
+ font-size: 17px;
+ font-weight: 600;
+ white-space: nowrap;
+ overflow: hidden;
+ text-overflow: ellipsis;
+ font-variant-numeric: tabular-nums;
+}
+
+.perf__meter--warning .perf__value {
+ color: var(--color-offline);
+}
+
+.perf__meter--critical .perf__value {
+ color: var(--color-danger);
+}
+
+.perf__bar {
+ display: block;
+ height: 6px;
+ background: var(--bg);
+ border: 1px solid var(--border);
+ border-radius: 3px;
+ overflow: hidden;
+}
+
+.perf__bar > span {
+ display: block;
+ height: 100%;
+ background: var(--color-online);
+ transition: width 300ms ease-out;
+}
+
+.perf__meter--warning .perf__bar > span {
+ background: var(--color-offline);
+}
+
+.perf__net {
+ display: inline-flex;
+ align-items: center;
+ gap: 6px;
+ align-self: center;
+ padding: 4px 8px;
+ border: 1px solid var(--border);
+ border-radius: var(--radius);
+ font-size: 14px;
+ white-space: nowrap;
+}
+
+.perf__dot {
+ width: 10px;
+ height: 10px;
+ border-radius: 50%;
+}
+
+.perf__net.is-online .perf__dot {
+ background: var(--color-online);
+}
+
+.perf__net.is-offline {
+ color: var(--color-offline);
+}
+
+.perf__net.is-offline .perf__dot {
+ background: var(--color-offline);
+}
+
+.perf__table {
+ width: 100%;
+ border-collapse: collapse;
+ font-size: 14px;
+ font-variant-numeric: tabular-nums;
+}
+
+.perf__table th,
+.perf__table td {
+ padding: 3px 4px;
+ text-align: right;
+ border-top: 1px solid var(--border);
+}
+
+.perf__table th:first-child {
+ text-align: left;
+}
+
+.perf__table thead th {
+ border-top: none;
+ color: var(--text-secondary);
+ font-weight: 400;
+ font-size: 12px;
+}
+
+.perf__health--ok {
+ color: var(--color-online);
+}
+
+.perf__health--failing {
+ color: var(--color-offline);
+ font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+ .perf__bar > span {
+  transition: none;
+ }
+}

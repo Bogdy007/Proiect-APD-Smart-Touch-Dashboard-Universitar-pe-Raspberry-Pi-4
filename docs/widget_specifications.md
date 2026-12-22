@@ -162,6 +162,8 @@ O prognoză goală cu `is_stale = false` nu e stare „Fără date”, ci o eroa
 **Date:** evenimentul `metrics` pe `/ws` (la 5 s), cu `GET /api/system/metrics` la deschidere; `GET /api/system/telemetry` pentru surse.
 **Refresh implicit:** 30 s pentru telemetria surselor; metricile vin în timp real.
 
+**Implementare (PM, #62):** până există clientul WebSocket în frontend (#64), widget-ul citește `GET /api/system/telemetry` la 5 s; răspunsul conține și metricile plăcii, și telemetria surselor. Ultimele valori rămân afișate cu banda „Offline” dacă backend-ul nu răspunde.
+
 | Indicator | Câmp | Afișare |
 |---|---|---|
 | Temperatură CPU | `cpu_temp_c` | `52 °C`; „n/a” dacă e `null` (ex. pe laptop) |
