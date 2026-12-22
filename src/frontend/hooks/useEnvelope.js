@@ -8,7 +8,7 @@ const defaultIsEmpty = (data) =>
 
 export default function useEnvelope(
  url,
- { widget, isEmpty = defaultIsEmpty } = {},
+ { widget, pollMs = 0, isEmpty = defaultIsEmpty } = {},
 ) {
  const [envelope, setEnvelope] = useState(null);
  const [failed, setFailed] = useState(false);
@@ -48,6 +48,12 @@ export default function useEnvelope(
   const id = setInterval(() => setNow(Date.now()), 30000);
   return () => clearInterval(id);
  }, []);
+
+ useEffect(() => {
+  if (!pollMs || pollMs <= 0) return;
+  const id = setInterval(() => setReloadKey((k) => k + 1), pollMs);
+  return () => clearInterval(id);
+ }, [pollMs]);
 
  let status;
  if (envelope == null) {

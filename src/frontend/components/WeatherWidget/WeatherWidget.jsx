@@ -53,6 +53,7 @@ function normalize(d) {
 export default function WeatherWidget() {
  const { data, status, ageSeconds } = useEnvelope("/api/weather", {
   widget: "weather",
+  pollMs: 600000,
   isEmpty: isPlaceholder,
  });
 
