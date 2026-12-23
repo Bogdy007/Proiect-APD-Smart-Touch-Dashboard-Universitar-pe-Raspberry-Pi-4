@@ -27,6 +27,7 @@ def test_mock_arrivals(monkeypatch):
 
 @pytest.mark.parametrize("index,reason", [(0, "Timeout"), (1, "Autentificare"), (2, "500")])
 def test_mock_failures(monkeypatch, index, reason):
+    monkeypatch.setenv("MAIL_MOCK_ERROR_KIND", "random")
     monkeypatch.setenv("MAIL_MOCK_ERROR_RATE", "1")
     monkeypatch.setattr(mock.random, "choice", lambda options: options[index])
     with pytest.raises(SourceError, match=reason) as exc:

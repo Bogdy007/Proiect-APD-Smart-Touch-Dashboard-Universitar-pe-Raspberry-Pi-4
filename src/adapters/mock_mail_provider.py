@@ -55,6 +55,25 @@ def _message(index, uid, received, read=False):
     )
 
 
+# Scenarii QA. Pentru 429 transmitem cache-ului și Retry-After în secunde.
+_ERRORS = {
+    "timeout": ("Timeout", None),
+    "auth": ("Autentificare eșuată", None),
+    "http500": ("HTTP 500", None),
+    "http429": ("HTTP 429", 120),
+}
+
+
+def _configured_error_kind() -> str:
+    kind = os.getenv("MAIL_MOCK_ERROR_KIND", "").split("#", 1)[0].strip().lower() or "random"
+    if kind != "random" and kind not in _ERRORS:
+        logging.getLogger(__name__).warning(
+            "MAIL_MOCK_ERROR_KIND=%r invalid. Se folosește random.", kind
+        )
+        return "random"
+    return kind
+
+
 def _configured_error_rate() -> float:
     raw = os.getenv("MAIL_MOCK_ERROR_RATE", "").split("#", 1)[0].strip()
     if not raw:
@@ -80,6 +99,7 @@ class MockMailProvider:
         if not 0 <= error_rate <= 1:
             raise ValueError("MAIL_MOCK_ERROR_RATE trebuie să fie între 0 și 1")
         self.error_rate = error_rate
+        self.error_kind = _configured_error_kind()
         now = datetime.now(timezone.utc)
         self._items = [
             _message(i, f"mock-{i + 1}", now - timedelta(hours=i * 3), i % 3 == 1)
@@ -89,8 +109,11 @@ class MockMailProvider:
 
     async def fetch_inbox(self, limit: int = 50) -> list[EmailDetail]:
         if random.random() < self.error_rate:
-            reason = random.choice(("Timeout", "Autentificare eșuată", "HTTP 500"))
-            raise SourceError("email", reason)
+            kind = self.error_kind
+            if kind == "random":
+                kind = random.choice(tuple(_ERRORS))
+            reason, retry_after = _ERRORS[kind]
+            raise SourceError("email", reason, retry_after_s=retry_after)
         now = time.monotonic()
         if now >= self._next:
             index = random.randrange(len(_MESSAGES))
