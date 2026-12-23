@@ -1,4 +1,5 @@
 """Inbox demonstrativ. Sosirile sunt evaluate la refresh, fără thread separat."""
+import logging
 import os
 import random
 import time
@@ -54,12 +55,28 @@ def _message(index, uid, received, read=False):
     )
 
 
+def _configured_error_rate() -> float:
+    raw = os.getenv("MAIL_MOCK_ERROR_RATE", "").split("#", 1)[0].strip()
+    if not raw:
+        return 0.0
+    try:
+        rate = float(raw)
+    except ValueError:
+        rate = float("nan")
+    if 0 <= rate <= 1:
+        return rate
+    logging.getLogger(__name__).warning(
+        "MAIL_MOCK_ERROR_RATE=%r invalid (interval permis 0–1). Se folosește 0.", raw
+    )
+    return 0.0
+
+
 class MockMailProvider:
     mode = "mock"
 
     def __init__(self, error_rate: float | None = None):
         if error_rate is None:
-            error_rate = float(os.getenv("MAIL_MOCK_ERROR_RATE", "0").split("#")[0])
+            error_rate = _configured_error_rate()
         if not 0 <= error_rate <= 1:
             raise ValueError("MAIL_MOCK_ERROR_RATE trebuie să fie între 0 și 1")
         self.error_rate = error_rate

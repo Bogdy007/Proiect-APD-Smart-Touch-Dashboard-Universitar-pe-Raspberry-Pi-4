@@ -5,7 +5,8 @@ import pytest
 from src.adapters import mock_mail_provider as mock
 from src.adapters.mail_client import ImapMailClient
 from src.adapters.mail_parser import truncate_preview
-from src.adapters.mail_service import create_mail_provider, filter_emails
+from src.adapters.mail_filter import filter_emails
+from src.adapters.mail_service import create_mail_provider
 from src.backend.interfaces import SourceError
 from src.backend.schemas import EmailFilter
 
@@ -60,3 +61,20 @@ def test_filters():
 ])
 def test_preview(text, size, expected):
     assert truncate_preview(text, size) == expected
+
+
+@pytest.mark.parametrize("raw", ["abc", "nan", "2", "-0.1", "inf"])
+def test_invalid_mock_error_rate(monkeypatch, caplog, raw):
+    monkeypatch.setenv("MAIL_MOCK_ERROR_RATE", raw)
+    provider = mock.MockMailProvider()
+    assert provider.error_rate == 0
+    assert any(r.levelname == "WARNING" and "MAIL_MOCK_ERROR_RATE" in r.message
+               for r in caplog.records)
+    assert asyncio.run(provider.fetch_inbox(1))
+
+
+@pytest.mark.parametrize("raw, expected", [("", 0), ("0", 0), ("0.25 # demo", 0.25), ("1", 1)])
+def test_mock_error_rate_config(monkeypatch, caplog, raw, expected):
+    monkeypatch.setenv("MAIL_MOCK_ERROR_RATE", raw)
+    assert mock.MockMailProvider().error_rate == expected
+    assert "MAIL_MOCK_ERROR_RATE" not in caplog.text

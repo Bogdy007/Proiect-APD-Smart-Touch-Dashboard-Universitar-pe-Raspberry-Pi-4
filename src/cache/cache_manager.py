@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
-from src.adapters.mail_service import filter_emails
+from src.adapters.mail_filter import filter_emails
 from src.backend.interfaces import (
     ConfigStore,
     MailProvider,

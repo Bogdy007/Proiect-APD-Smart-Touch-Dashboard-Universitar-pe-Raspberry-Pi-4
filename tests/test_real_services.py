@@ -251,3 +251,10 @@ def test_mail_search_and_persistent_read_state(real, monkeypatch):
         assert after["items"][0]["is_read"]
         assert after["unread_count"] == data["unread_count"] - 1
         assert not c.get("/api/email?q=optionale&filter=unread").json()["data"]["items"]
+
+
+def test_invalid_mail_rate_keeps_health_available(real, monkeypatch):
+    monkeypatch.setenv("MAIL_MOCK_ERROR_RATE", "abc")
+    with TestClient(app_module.create_app()) as client:
+        assert client.get("/api/health").status_code == 200
+        assert _wait_for(client, "/api/email", lambda b: b["data"]["items"])["data"]["items"]

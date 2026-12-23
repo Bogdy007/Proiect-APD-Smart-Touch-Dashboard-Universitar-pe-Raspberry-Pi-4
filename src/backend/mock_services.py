@@ -17,7 +17,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from .interfaces import AuthError
-from src.adapters.mail_service import filter_emails
+from src.adapters.mail_filter import filter_emails
 from .schemas import (
     AuthStatus,
     DashboardConfig,
