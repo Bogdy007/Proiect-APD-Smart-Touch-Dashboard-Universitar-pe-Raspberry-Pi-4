@@ -52,7 +52,8 @@ function normalize(d) {
 
 export default function WeatherWidget() {
  const { data, status, ageSeconds } = useEnvelope("/api/weather", {
-  pollMs: 60000,
+  widget: "weather",
+  pollMs: 600000,
   isEmpty: isPlaceholder,
  });
 
@@ -65,7 +66,9 @@ export default function WeatherWidget() {
    status={status}
    ageSeconds={ageSeconds}
    emptyText="Fără date meteo"
-   actions={<SpeakButton text={() => weatherSentence(data)} label="Citește vremea" />}
+   actions={
+    <SpeakButton text={() => weatherSentence(data)} label="Citește vremea" />
+   }
   >
    {w && (
     <>

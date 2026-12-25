@@ -1,4 +1,5 @@
-import {useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import useWsEvent from "./useWsEvent";
 
 const defaultIsEmpty = (data) =>
  data == null ||
@@ -7,7 +8,7 @@ const defaultIsEmpty = (data) =>
 
 export default function useEnvelope(
  url,
- { pollMs = 0, isEmpty = defaultIsEmpty } = {},
+ { widget, pollMs = 0, isEmpty = defaultIsEmpty } = {},
 ) {
  const [envelope, setEnvelope] = useState(null);
  const [failed, setFailed] = useState(false);
@@ -15,39 +16,44 @@ export default function useEnvelope(
  const [now, setNow] = useState(() => Date.now());
 
  const [reloadKey, setReloadKey] = useState(0);
+ const reload = () => setReloadKey((k) => k + 1);
+
+ useWsEvent("data_updated", (payload) => {
+  if (widget && payload?.widget === widget) reload();
+ });
+ useWsEvent("ws:open", reload);
 
  useEffect(() => {
   const controller = new AbortController();
 
-  function run() {
-   fetch(url, { signal: controller.signal })
-    .then((res) => {
-     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-     return res.json();
-    })
-    .then((json) => {
-     setEnvelope(json);
-     setFetchedAt(Date.now());
-     setFailed(false);
-    })
-    .catch((err) => {
-     if (err.name === "AbortError") return;
-     setFailed(true);
-    });
-  }
+  fetch(url, { signal: controller.signal })
+   .then((res) => {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+   })
+   .then((json) => {
+    setEnvelope(json);
+    setFetchedAt(Date.now());
+    setFailed(false);
+   })
+   .catch((err) => {
+    if (err.name === "AbortError") return;
+    setFailed(true);
+   });
 
-  run();
-  const id = pollMs > 0 ? setInterval(run, pollMs) : null;
-  return () => {
-   controller.abort();
-   if (id) clearInterval(id);
-  };
- }, [url, pollMs, reloadKey]);
+  return () => controller.abort();
+ }, [url, reloadKey]);
 
  useEffect(() => {
   const id = setInterval(() => setNow(Date.now()), 30000);
   return () => clearInterval(id);
  }, []);
+
+ useEffect(() => {
+  if (!pollMs || pollMs <= 0) return;
+  const id = setInterval(() => setReloadKey((k) => k + 1), pollMs);
+  return () => clearInterval(id);
+ }, [pollMs]);
 
  let status;
  if (envelope == null) {
@@ -70,6 +76,6 @@ export default function useEnvelope(
   meta: envelope?.meta ?? null,
   status,
   ageSeconds,
-  reload: () => setReloadKey((k) => k + 1),
+  reload,
  };
 }

@@ -25,8 +25,14 @@ function saveDismissed(set) {
 
 /** Alertele active (nedescărcate), cele urgente primele. Sunet la fiecare alertă nouă. */
 export default function useAlerts() {
- const weather = useEnvelope("/api/weather", { pollMs: 60000 });
- const email = useEnvelope("/api/email?filter=priority&limit=20", { pollMs: 60000 });
+ const weather = useEnvelope("/api/weather", {
+  widget: "weather",
+  pollMs: 600000,
+ });
+ const email = useEnvelope("/api/email?filter=priority&limit=20", {
+  widget: "email",
+  pollMs: 60000,
+ });
  const [dismissed, setDismissed] = useState(loadDismissed);
  const announced = useRef(new Set());
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import DisplayMenu from "../DisplayMenu/DisplayMenu";
+import useWsEvent from "../../hooks/useWsEvent";
 import "./StatusBar.css";
 
 const timeFmt = new Intl.DateTimeFormat("ro-RO", {
@@ -13,8 +14,6 @@ const dateFmt = new Intl.DateTimeFormat("ro-RO", {
  month: "long",
 });
 
-const HEALTH_POLL_MS = 10000;
-
 function useClock() {
  const [now, setNow] = useState(() => new Date());
  useEffect(() => {
@@ -26,28 +25,40 @@ function useClock() {
 
 function useHealth() {
  const [health, setHealth] = useState(null);
+ const [reloadKey, setReloadKey] = useState(0);
 
  useEffect(() => {
-  let cancelled = false;
+  const controller = new AbortController();
 
-  async function load() {
-   try {
-    const res = await fetch("/api/health");
+  fetch("/api/health", { signal: controller.signal })
+   .then((res) => {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    if (!cancelled) setHealth(data);
-   } catch {
-    if (!cancelled) setHealth((prev) => ({ ...prev, online: false }));
-   }
-  }
+    return res.json();
+   })
+   .then((data) => setHealth(data))
+   .catch((err) => {
+    if (err.name === "AbortError") return;
+    // backend-ul nu răspunde: trecem pe offline
+    setHealth((prev) => ({ ...prev, online: false }));
+   });
 
-  load();
-  const id = setInterval(load, HEALTH_POLL_MS);
-  return () => {
-   cancelled = true;
-   clearInterval(id);
-  };
- }, []);
+  return () => controller.abort();
+ }, [reloadKey]);
+
+ // la fiecare (re)conectare a /ws, cerem din nou starea
+ useWsEvent("ws:open", () => setReloadKey((k) => k + 1));
+
+ // serverul anunță direct schimbarea de conectivitate (internet pierdut / revenit)
+ useWsEvent("connectivity_changed", (payload) =>
+  setHealth((prev) => ({ ...prev, online: payload?.online === true })),
+ );
+
+ // conexiunea cu backend-ul a căzut: bara trece pe offline
+ useWsEvent("ws:close", () =>
+  setHealth((prev) =>
+   prev?.online === false ? prev : { ...prev, online: false },
+  ),
+ );
 
  return health;
 }
