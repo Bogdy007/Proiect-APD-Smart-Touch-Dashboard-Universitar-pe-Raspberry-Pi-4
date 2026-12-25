@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from src.adapters import mail_service
 from src.backend import app as app_module
 from src.backend.interfaces import SourceError
 from src.backend.mock_services import MockCacheService, _demo_weather
@@ -58,7 +59,7 @@ def real(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(app_module, "OpenMeteoWeatherAdapter", weather)
     monkeypatch.setattr(app_module, "RssNewsAdapter", FakeNews)
-    monkeypatch.setattr(app_module, "ImapMailClient", FakeImap)
+    monkeypatch.setattr(mail_service, "ImapMailClient", FakeImap)
     return weather
 
 
@@ -103,7 +104,8 @@ def test_weather_and_news_are_live(real):
 def test_mock_emails_stay_marked_as_mock(real):
     with TestClient(app_module.create_app()) as c:
         body = _wait_for(c, "/api/email", lambda b: b["data"]["items"])
-        assert body["meta"]["source"] == "mock" and len(body["data"]["items"]) == 4
+        assert body["meta"]["source"] == "mock" and len(body["data"]["items"]) == 20
+        assert len(c.get("/api/email?limit=100").json()["data"]["items"]) == 30
         assert "preview" not in body["data"]["items"][0]
 
 
@@ -152,13 +154,13 @@ def test_emails_are_not_mixed_between_modes(real, monkeypatch, first, second):
         mode = "mock"
 
     if first == "real":
-        monkeypatch.setattr(app_module, "ImapMailClient", WorkingImap)
+        monkeypatch.setattr(mail_service, "ImapMailClient", WorkingImap)
     monkeypatch.setenv("MAIL_MODE", first)
     with TestClient(app_module.create_app()) as c:
         assert _wait_for(c, "/api/email", lambda b: b["data"]["items"])["data"]["items"]
 
-    monkeypatch.setattr(app_module, "ImapMailClient", FakeImap)
-    monkeypatch.setattr(app_module, "MockMailProvider", BrokenMock)
+    monkeypatch.setattr(mail_service, "ImapMailClient", FakeImap)
+    monkeypatch.setattr(mail_service, "MockMailProvider", BrokenMock)
     monkeypatch.setenv("MAIL_MODE", second)
     with TestClient(app_module.create_app()) as c:
         c.post("/api/refresh/email")
@@ -229,3 +231,30 @@ def test_validation_needs_an_unlocked_session(real, monkeypatch):
         r = c.post("/api/news/sources", json={"name": "X", "url": "http://127.0.0.1:22/"})
         assert r.status_code == 401
     assert calls == []
+
+
+def test_mail_search_and_persistent_read_state(real, monkeypatch):
+    monkeypatch.setenv("DASHBOARD_PIN", "4321")
+    with TestClient(app_module.create_app()) as c:
+        path = "/api/email?q=optionale&filter=priority&limit=1"
+        data = _wait_for(c, path, lambda b: b["data"]["items"])["data"]
+        target, = data["items"]
+        assert target["id"] == "mock-28" and "preview" not in target
+        assert c.get("/api/email?q=preferinte").json()["data"]["items"] == []
+        token = c.post("/api/auth/unlock", json={"pin": "4321"}).json()["token"]
+        detail = c.get("/api/email/mock-28", headers={"Authorization": f"Bearer {token}"})
+        assert detail.json()["data"]["is_read"] is True
+
+    with TestClient(app_module.create_app()) as c:
+        c.portal.call(c.app.state.services.cache.refresh, "email")
+        after = c.get(path).json()["data"]
+        assert after["items"][0]["is_read"]
+        assert after["unread_count"] == data["unread_count"] - 1
+        assert not c.get("/api/email?q=optionale&filter=unread").json()["data"]["items"]
+
+
+def test_invalid_mail_rate_keeps_health_available(real, monkeypatch):
+    monkeypatch.setenv("MAIL_MOCK_ERROR_RATE", "abc")
+    with TestClient(app_module.create_app()) as client:
+        assert client.get("/api/health").status_code == 200
+        assert _wait_for(client, "/api/email", lambda b: b["data"]["items"])["data"]["items"]

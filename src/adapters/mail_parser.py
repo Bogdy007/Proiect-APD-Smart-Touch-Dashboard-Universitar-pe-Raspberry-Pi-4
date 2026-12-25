@@ -53,10 +53,10 @@ def truncate_preview(text: str, max_length: int = 500) -> str:
     if len(cleaned) <= max_length:
         return cleaned
 
-    cut = cleaned[: max_length - 1]
-    last_space = cut.rfind(" ")
-    if last_space > max_length // 2:
-        cut = cut[:last_space]
+    if max_length <= 0:
+        return ""
+    # Rezervăm ultimul caracter pentru elipsă, inclusiv la un URL foarte lung.
+    cut = cleaned[:max_length].rpartition(" ")[0]
     return f"{cut.rstrip()}…"
 
 

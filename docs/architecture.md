@@ -75,7 +75,7 @@ Modulele se leagă în `default_services()` din `app.py`. Starea actuală:
 |---|---|
 | Cache și configurare | `SQLiteCacheManager` + `SQLiteConfigStore` |
 | Vreme, știri | `OpenMeteoWeatherAdapter`, `RssNewsAdapter` |
-| Email | `MAIL_MODE=mock` → `MockMailProvider` (până la modulul MAIL-2), `MAIL_MODE=real` → `ImapMailClient` |
+| Email | `MAIL_MODE=mock` → `MockMailProvider`, `MAIL_MODE=real` → `ImapMailClient` |
 | Autentificare, metrici | încă mock, până la modulele SEC și DEVOPS |
 
 La pornire, fiecare sursă e citită o dată din cache, iar ce lipsește sau a expirat se aduce în fundal. Când datele noi ajung în cache, interfața primește evenimentul `data_updated` pe WebSocket. Până la integrarea `scheduler.py`, actualizările ulterioare pornesc la citire (stale-while-revalidate).
@@ -113,7 +113,7 @@ Bază: `http://127.0.0.1:8000`. Documentație interactivă generată automat: `/
 
 | Metodă | Rută | Răspuns | Note |
 |---|---|---|---|
-| GET | `/api/email?filter=all\|unread\|priority&limit=20` | `Envelope[EmailList]` | fără previzualizare |
+| GET | `/api/email?filter=all\|unread\|priority&limit=20&q=...` | `Envelope[EmailList]` | căutare după subiect, nume sau adresă, fără previzualizare |
 | GET 🔒 | `/api/email/{id}` | `Envelope[EmailDetail]` | marchează ca citit |
 | GET | `/api/weather` | `Envelope[WeatherData]` | curent + orar + zilnic |
 | GET | `/api/news?source_id=&limit=30` | `Envelope[NewsList]` | descrescător după dată |
