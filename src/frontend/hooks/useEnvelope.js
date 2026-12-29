@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import useWsEvent from "./useWsEvent";
+import { reportStale } from "../utils/offlineStore";
 
 const defaultIsEmpty = (data) =>
  data == null ||
@@ -21,7 +22,7 @@ export default function useEnvelope(
  useWsEvent("data_updated", (payload) => {
   if (widget && payload?.widget === widget) reload();
  });
- useWsEvent("ws:open", reload);
+ useWsEvent("connectivity_changed", reload);
 
  useEffect(() => {
   const controller = new AbortController();
@@ -70,6 +71,16 @@ export default function useEnvelope(
   baseAge == null || fetchedAt == null
    ? null
    : baseAge + (now - fetchedAt) / 1000;
+
+ const id = useId();
+ const dataTime =
+  baseAge == null || fetchedAt == null ? null : fetchedAt - baseAge * 1000;
+ const staleTime = status === "stale" ? dataTime : null;
+
+ useEffect(() => {
+  reportStale(id, staleTime);
+  return () => reportStale(id, null);
+ }, [id, staleTime]);
 
  return {
   data: envelope?.data ?? null,
