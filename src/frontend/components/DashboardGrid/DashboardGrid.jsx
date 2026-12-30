@@ -6,7 +6,7 @@ export default function DashboardGrid({ statusBar, banner, widgets, overlay }) {
  return (
   <div className="dashboard">
    <header className="dashboard__status">{statusBar}</header>
-   <div className="dashboard__banner">{banner}</div>
+   <div className="dashboard__banner">{banner}{overlay}</div>
 
    <main
     className="dashboard__grid"
@@ -26,7 +26,6 @@ export default function DashboardGrid({ statusBar, banner, widgets, overlay }) {
     ))}
    </main>
 
-   {overlay}
   </div>
  );
 }

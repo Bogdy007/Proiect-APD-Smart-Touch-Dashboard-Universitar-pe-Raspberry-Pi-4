@@ -8,13 +8,18 @@ import OfflineBanner from "../components/OfflineBanner/OfflineBanner";
 
 export default function App() {
  useTheme();
+ const config = useDashboardConfig();
 
  return (
   <DashboardGrid
    statusBar={<StatusBar />}
-   overlay={<AlertBanner />}
-   banner={<OfflineBanner />}
-   widgets={visibleWidgets(useDashboardConfig())}
+   banner={
+    <>
+     <OfflineBanner />
+     <AlertBanner />
+    </>
+   }
+   widgets={visibleWidgets(config)}
   />
  );
 }
