@@ -22,6 +22,7 @@ export default function useEnvelope(
  useWsEvent("data_updated", (payload) => {
   if (widget && payload?.widget === widget) reload();
  });
+ useWsEvent("ws:open", reload);
  useWsEvent("connectivity_changed", reload);
 
  useEffect(() => {
