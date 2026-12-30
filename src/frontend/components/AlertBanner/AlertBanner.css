@@ -1,6 +1,6 @@
 .alert {
  position: absolute;
- top: calc(var(--status-height) + var(--gap));
+ top: calc(100% + var(--gap));
  left: var(--gap);
  right: var(--gap);
  z-index: 20;
@@ -84,7 +84,8 @@
 
 @keyframes alert-pulse {
  50% {
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--alert-urgent-border) 40%, transparent);
+  box-shadow: 0 0 0 6px
+   color-mix(in srgb, var(--alert-urgent-border) 40%, transparent);
  }
 }
 

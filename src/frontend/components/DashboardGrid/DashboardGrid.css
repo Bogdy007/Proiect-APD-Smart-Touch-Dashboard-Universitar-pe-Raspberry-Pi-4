@@ -24,7 +24,7 @@ body {
 .dashboard {
  position: relative;
  display: grid;
- grid-template-rows: var(--status-height) 1fr;
+ grid-template-rows: var(--status-height) auto 1fr;
  width: var(--screen-width);
  height: var(--screen-height);
  background: var(--bg);
@@ -119,4 +119,20 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--accent) transparent;
  }
+}
+
+.dashboard__slot:last-child:nth-child(odd) {
+ grid-column: 1 / -1;
+}
+
+.dashboard__empty {
+ grid-column: 1 / -1;
+ align-self: center;
+ margin: 0;
+ color: var(--text-secondary);
+ text-align: center;
+}
+
+.dashboard__banner {
+ position: relative;
 }
